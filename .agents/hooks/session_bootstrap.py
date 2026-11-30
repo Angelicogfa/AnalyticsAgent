@@ -207,6 +207,10 @@ def main() -> None:
         "governance-critic -> Spec Lock -> loop de fases (data_task_orchestrator.py next). "
         "Guardrails determinísticos e telemetria estão ativos."
     )
+    comm = config.get("communication", {})
+    language, instruction = comm.get("language", ""), comm.get("instruction", "")
+    if language:
+        msg += f" Idioma obrigatório ({language}): {instruction}"
     forbidden = config.get("intake", {}).get("forbid_silent_inference_of", [])
     if forbidden:
         msg += f" Proibido inferir em silêncio (Clarification Gate): {', '.join(forbidden)}."

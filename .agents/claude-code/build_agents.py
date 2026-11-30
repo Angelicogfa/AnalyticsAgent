@@ -98,8 +98,12 @@ def runtime_section(name: str, meta: dict, model: str, effort: str, config: dict
     exclude = scopes.get("exclude") or meta.get("write_scope_exclude") or []
     skills = meta.get("skills") or []
     esc = config.get("model_tiering", {}).get("providers", {}).get("anthropic", {}).get("escalation", {})
+    comm = config.get("communication", {})
+    language = comm.get("language", "pt-BR")
+    instruction = comm.get("instruction", "Responda sempre em português do Brasil.")
     lines = [
         "## Runtime Claude Code",
+        f"- **Idioma ({language}):** {instruction}",
         f"- Modelo: `{model}`" + (f" · effort `{effort}`" if effort else ""),
         f"- Escreve somente em: {', '.join(f'`{p}`' for p in allow) or '—'}"
         + (f" (exceto {', '.join(f'`{p}`' for p in exclude)})" if exclude else "")

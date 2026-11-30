@@ -11,6 +11,7 @@ Analytics em **Microsoft Fabric** e **AWS**. Código, queries, notebooks e model
 4. **Privacidade:** nunca imprima dados pessoais. Módulo LGPD formal é *opt-in* (`lgpd: true`).
 5. **Rigor estatístico:** premissas fundamentadas (`KB-NNN`/literatura) e diagnósticos em código antes de modelar (RULE-01).
 6. **Circuit Breaker:** revisão do plano máx. `2` ciclos; falhas por fase máx. `max_phase_retries` (padrão 2). Depois, escale ao humano.
+7. **Idioma pt-BR:** todo agente responde, pergunta, relata e documenta em português do Brasil (SPECs, pareceres, mensagens entre agentes, comentários, docstrings). Código, comandos, caminhos e chaves ficam no original (`config.json → communication`).
 
 ## 2. Squad (7 agentes, Hub-and-Spoke, 1 nível, permissões disjuntas)
 | Agente | Tier | Escreve em |

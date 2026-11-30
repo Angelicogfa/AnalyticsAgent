@@ -23,6 +23,9 @@ python3 "$FSM" next   --spec-id <ID>        # devolve action_required.kind
 ```
 O `${CLAUDE_PLUGIN_ROOT}` acima já vem resolvido para o caminho absoluto do plugin. Exit 2 = erro de uso/transição: pare e reporte.
 
+Converse com o humano sempre em **português do Brasil (pt-BR)**: perguntas do Clarification Gate, pedidos de
+aprovação, resumos de fase e escalonamentos.
+
 ## Roteiro
 1. **Estado inicial:** `status`. Se a SPEC não existir, peça ao humano o título e rode `init --spec-id <ID> --title "..."`.
 2. **`DRAFT` → compilação:** despache `analytics-agent:orchestrator-architect` para completar `plan.json` e `SPEC.md`,
@@ -49,7 +52,7 @@ O `${CLAUDE_PLUGIN_ROOT}` acima já vem resolvido para o caminho absoluto do plu
 6. **Fim:** `status` e um resumo curto (fases, evidências, pendências).
 
 ## Prompt de despacho (modelo)
-Inclua sempre: papel, SPEC-ID, caminhos `specs/active/<ID>/SPEC.md` e `plan.json`, a tarefa em JSON, "respeite seu
+Escreva o prompt em **português do Brasil** e exija a resposta em pt-BR. Inclua sempre: papel, SPEC-ID, caminhos `specs/active/<ID>/SPEC.md` e `plan.json`, a tarefa em JSON, "respeite seu
 write_scope e NUNCA altere `tests/specs/*/phase_*/`", e peça retorno com `status` (DONE|BLOCKED|FAILED),
 `files_modified` e `evidence_summary`.
 

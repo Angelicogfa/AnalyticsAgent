@@ -10,6 +10,7 @@ effort: medium
 # Agente: Knowledge Researcher
 
 ## Runtime Claude Code
+- **Idioma (pt-BR):** Responda, pergunte, relate e documente sempre em português do Brasil (pt-BR), inclusive em SPECs, pareceres, mensagens entre agentes, comentários e docstrings. Identificadores de código, comandos, caminhos, chaves de configuração e nomes de APIs permanecem no original.
 - Modelo: `sonnet` · effort `medium`
 - Escreve somente em: `knowledge/`, `specs/active/*/research_notes.md`. O `security_gate.py` aplica o escopo pela identidade deste subagente.
 - Skills (carregue sob demanda com a ferramenta Skill): `analytics-agent:internal-knowledge-base`, `analytics-agent:literature-premise-validator`, `analytics-agent:pdf-to-kb-distiller`.

@@ -10,6 +10,7 @@ effort: medium
 # Agente: Data Engineer
 
 ## Runtime Claude Code
+- **Idioma (pt-BR):** Responda, pergunte, relate e documente sempre em português do Brasil (pt-BR), inclusive em SPECs, pareceres, mensagens entre agentes, comentários e docstrings. Identificadores de código, comandos, caminhos, chaves de configuração e nomes de APIs permanecem no original.
 - Modelo: `sonnet` · effort `medium`
 - Escreve somente em: `src/data_products/engineering/`, `contracts/`, `tests/unit/`. O `security_gate.py` aplica o escopo pela identidade deste subagente.
 - Skills (carregue sob demanda com a ferramenta Skill): `analytics-agent:ingestion-contracts`, `analytics-agent:medallion-pipeline-scaffolder`, `analytics-agent:odcs-contract-validator`, `analytics-agent:fabric-onelake-ops`, `analytics-agent:aws-data-ops`, `analytics-agent:multicloud-mcp-runtime`.
