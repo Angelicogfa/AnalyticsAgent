@@ -73,7 +73,9 @@ AnalyticsAgent/
 ├── CHANGELOG.md                      # Histórico de versões (v1 → v2.2)
 ├── docs/migration/                   # Análise de pressupostos e ajustes da migração
 ├── .agents/
-│   ├── config.json                   # Configuração central v2.2
+│   ├── config.json                   # Configuração central v2.2 (agnóstica de organização)
+│   ├── lib/org_overlay.py            # Aplica padrões organizacionais opcionais sobre os do projeto
+│   ├── org.example/                  # Exemplo de overlay organizacional (não carregado)
 │   ├── agents.json + agents/         # 7 agentes (pasta plana)
 │   ├── methodologies/                # dama-dmbok (padrão), crisp-dm, README (contrato de extensão)
 │   ├── rules/                        # 00-core-governance · 01-statistical-and-data-rigor · 02-mcp-auth-and-tls-runtime
@@ -141,8 +143,9 @@ para regressão ficam em [`tests/evals/golden_specs/`](./tests/evals/golden_spec
 
 ## 5. Chaves de Configuração
 
-Precedência: **frontmatter da SPEC** → **override por fase em `plan.json`** → **`.agents/config.json`** → fallback
-interno (`dama-dmbok`, `stepped`, `standard`, `notebook`, `lgpd: false`). Se algum gatilho de `standard` estiver ativo,
+Precedência: **frontmatter da SPEC** → **override por fase em `plan.json`** → **overlay organizacional (opcional)** →
+**`.agents/config.json`** → fallback interno (`dama-dmbok`, `stepped`, `standard`, `notebook`, `lgpd: false`). Itens
+`enforce` do overlay e o piso de segurança do projeto não podem ser contrariados pela SPEC. Se algum gatilho de `standard` estiver ativo,
 a triagem força `ceremony: standard` mesmo que a SPEC peça `fast-track`.
 
 | Quero… | Como |
@@ -152,6 +155,26 @@ a triagem força `ceremony: standard` mesmo que a SPEC peça `fast-track`.
 | Ativar LGPD | `lgpd: true` (força `standard`, `--check-pii`, `scan_pii_outputs.py`/`human_checkpoint` nas fases com dados pessoais) |
 | Entregar em Python | `deliverable_format: python` (SPEC) ou `deliverable_format` por fase/tarefa |
 | Promover todas as sugestões no `auto` | `testing.auto_mode_suggestion_policy: "promote_all"` |
+
+---
+
+### Padrões organizacionais (agnóstico por padrão)
+Políticas e processos do projeto não pressupõem nenhuma organização. Quando houver padrões organizacionais, declare-os
+em um overlay e eles serão aplicados por cima dos do projeto:
+
+```bash
+export ANALYTICS_ORG_DIR=/caminho/overlay-da-organizacao      # ou .agents/org/ no workspace
+analytics-agent-warmup install --org-dir /caminho/overlay-da-organizacao   # Plugin Global
+```
+
+| Arquivo do overlay | Aplicação |
+| :--- | :--- |
+| `config.json` | Mesclado sobre `.agents/config.json`; bloco `enforce` (LGPD obrigatório, metodologia, revisão crítica em todas as fases, checks obrigatórios) validado por `validate_plan.py` |
+| `policy.json` | Mesclado sobre `ops/governance/policy.json` (somente aditivo para listas de bloqueio) |
+| `rules/*.md` | Consolidadas após as regras do projeto (orçamento de 24 KB) |
+
+O overlay **endurece, mas nunca afrouxa** o piso de segurança do projeto (allowlists só podem ser restringidas) (HITL do `auto`, trava de testes, Clarification
+Gate, veto de PII, regras `deny`). Exemplo completo: [`.agents/org.example/`](./.agents/org.example/).
 
 ---
 

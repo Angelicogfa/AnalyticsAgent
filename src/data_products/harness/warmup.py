@@ -67,7 +67,8 @@ def sync_git_repo(repo_url: str, cache_dir: Path, branch: str | None = None) -> 
     return cache_dir
 
 
-def build_consolidated_rules(source_root: Path) -> str:
+def build_consolidated_rules(source_root: Path, org_dir: Path | None = None) -> str:
+    """AGENTS.md + regras do projeto + (opcional) regras da organização, aplicadas por último."""
     parts: list[str] = []
     root_agents = source_root / "AGENTS.md"
     if root_agents.exists():
@@ -76,6 +77,9 @@ def build_consolidated_rules(source_root: Path) -> str:
     rules_dir = source_root / ".agents" / "rules"
     if rules_dir.exists():
         for rf in sorted(rules_dir.glob("*.md")):
+            parts.append(rf.read_text(encoding="utf-8").strip())
+    if org_dir and (org_dir / "rules").is_dir():
+        for rf in sorted((org_dir / "rules").glob("*.md")):
             parts.append(rf.read_text(encoding="utf-8").strip())
 
     combined = "\n\n---\n\n".join(parts) + "\n"
@@ -88,7 +92,9 @@ def build_consolidated_rules(source_root: Path) -> str:
     return combined
 
 
-def assemble_plugin(source_root: Path, target_dir: Path, include_mcp: bool = True) -> dict:
+def assemble_plugin(
+    source_root: Path, target_dir: Path, include_mcp: bool = True, org_dir: Path | None = None
+) -> dict:
     """Monta o bundle nativo de Plugin do Antigravity a partir da fonte única (.agents/)."""
     agents_src = source_root / ".agents"
     if not agents_src.exists():
@@ -128,7 +134,7 @@ def assemble_plugin(source_root: Path, target_dir: Path, include_mcp: bool = Tru
     # 2. Rules consolidadas (< 24 KB garantido)
     rules_dir = target_dir / "rules"
     rules_dir.mkdir(parents=True, exist_ok=True)
-    consolidated_rules = build_consolidated_rules(source_root)
+    consolidated_rules = build_consolidated_rules(source_root, org_dir)
     (rules_dir / "AGENTS.md").write_text(consolidated_rules, encoding="utf-8")
 
     # 3. Agents achatados em 1 nível (descoberta 100% nativa em plugins Antigravity)
@@ -156,6 +162,13 @@ def assemble_plugin(source_root: Path, target_dir: Path, include_mcp: bool = Tru
     # 6. Workflows, configuração v2.2, metodologias pluggables e schema do plano
     if (agents_src / "workflows").exists():
         shutil.copytree(agents_src / "workflows", target_dir / "workflows")
+    if (agents_src / "lib").exists():
+        shutil.copytree(agents_src / "lib", target_dir / "lib", ignore=shutil.ignore_patterns("__pycache__"))
+    # Padrões organizacionais opcionais: empacotados em <plugin>/org/ e aplicados sobre os do projeto
+    if org_dir:
+        if not org_dir.is_dir():
+            raise FileNotFoundError(f"Diretório de overlay organizacional não encontrado: {org_dir}")
+        shutil.copytree(org_dir, target_dir / "org", ignore=shutil.ignore_patterns("__pycache__"))
     if (agents_src / "config.json").exists():
         shutil.copy2(agents_src / "config.json", target_dir / "config.json")
     if (agents_src / "methodologies").exists():
@@ -185,6 +198,7 @@ def assemble_plugin(source_root: Path, target_dir: Path, include_mcp: bool = Tru
         "rulesBytes": len(consolidated_rules.encode("utf-8")),
         "mcpServers": mcp_servers,
         "hooksEnabled": True,
+        "orgOverlay": org_dir.name if org_dir else None,
     }
 
 
@@ -233,7 +247,8 @@ def cmd_install(args: argparse.Namespace) -> int:
             source_root = sync_git_repo(DEFAULT_REPO_URL, Path(args.cache_dir), branch=args.branch or None)
 
     target_dir = Path(args.target_dir).expanduser().resolve()
-    bundle_info = assemble_plugin(source_root, target_dir, include_mcp=not args.no_mcp)
+    org_dir = Path(args.org_dir).expanduser().resolve() if args.org_dir else None
+    bundle_info = assemble_plugin(source_root, target_dir, include_mcp=not args.no_mcp, org_dir=org_dir)
     warmup_info = run_warmup_checks(source_root)
 
     report = {
@@ -381,6 +396,8 @@ def cmd_status(args: argparse.Namespace) -> int:
         "rulesBytes": rules_file.stat().st_size if rules_file.exists() else 0,
         "mcpServers": mcps,
         "hooksPresent": (target_dir / "hooks.json").exists(),
+        "orgOverlay": json.loads((target_dir / "org" / "org.json").read_text(encoding="utf-8")).get("id")
+        if (target_dir / "org" / "org.json").exists() else None,
     }
     print(json.dumps(info, ensure_ascii=False, indent=2))
     return 0
@@ -400,6 +417,10 @@ def main() -> int:
     p_inst.add_argument("--cache-dir", default=str(default_source_cache_dir()), help="Cache local do clone Git")
     p_inst.add_argument("--target-dir", default=str(default_plugin_dir()), help="Diretório destino do plugin Antigravity")
     p_inst.add_argument("--no-mcp", action="store_true", help="Instala o plugin sem mcp_config.json")
+    p_inst.add_argument(
+        "--org-dir", default="",
+        help="Overlay opcional de padrões organizacionais (org.json, config.json, policy.json, rules/*.md)",
+    )
     p_inst.add_argument("--output", default="", help="Caminho opcional do relatório JSON de warmup")
     p_inst.set_defaults(func=cmd_install)
 

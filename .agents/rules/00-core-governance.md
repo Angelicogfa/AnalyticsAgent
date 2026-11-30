@@ -26,6 +26,10 @@
 - Nunca imprima registros com dados pessoais em `stdout`, outputs de notebook, Markdown ou mensagens entre agentes (sempre ativo).
 - Módulo LGPD formal (*opt-in*, `lgpd: true`): base legal, minimização/mascaramento, `--check-pii`, `scan_pii_outputs.py` e veto de privacidade do `governance-critic`.
 
-## 5. Rastreabilidade
+## 5. Padrões Organizacionais
+- Regras e políticas deste projeto são neutras de organização. Padrões de uma organização entram apenas pelo overlay
+  (`.agents/lib/org_overlay.py`) e prevalecem sobre os do projeto, exceto onde afrouxariam o piso de segurança.
+
+## 6. Rastreabilidade
 - Referencie o `SPEC-ID` em commits, módulos, contratos, experimentos e relatórios. Telemetria em `ops/telemetry/events.jsonl`.
 - Cálculos estatísticos, agregações e validações sempre por scripts determinísticos, nunca "de cabeça" no LLM.

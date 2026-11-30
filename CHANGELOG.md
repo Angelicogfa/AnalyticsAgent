@@ -27,6 +27,10 @@
 - `verify_notebook.py` (kernel limpo, `ANALYTICS_TEST_MODE=1`, contrato `metrics.json`).
 - `ops/check_repo_hygiene.py`, `ops/curate_lessons.py`, Golden SPECs em `tests/evals/golden_specs/`.
 
+- Camada opcional de **padrões organizacionais** (`.agents/lib/org_overlay.py`): políticas e processos do projeto
+  permanecem agnósticos; padrões de uma organização são aplicados por cima via `$ANALYTICS_ORG_DIR`, `.agents/org/`
+  ou `warmup install --org-dir`, sem afrouxar o piso de segurança do projeto. Exemplo em `.agents/org.example/`.
+
 ### Removido
 - Escopo FinOps completo: agente `de-finops-performance`, regra `02-finops-and-cost-tiering.md`, skill
   `finops-cost-estimator`, seção `finops` do `policy.json` e o hook `security_finops_gate.py` (substituído por

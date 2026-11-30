@@ -269,6 +269,7 @@ def initial_state(plan: dict) -> dict:
     return {
         "spec_id": plan["spec_id"],
         "spec_status": plan.get("status", "DRAFT"),
+        "org_overlay": None,
         "execution_mode": plan.get("execution_mode", "stepped"),
         "ceremony": plan.get("ceremony", "standard"),
         "methodology": plan.get("methodology", "dama-dmbok"),
@@ -288,13 +289,17 @@ def cmd_init(ctx: Ctx, args: argparse.Namespace) -> dict:
     if ctx.dir.exists() and any(ctx.dir.iterdir()):
         raise FsmError(f"SPEC já existe: {ctx.dir}")
     cfg = ctx.config
-    args.methodology = args.methodology or cfg.get("methodology", {}).get("active", "dama-dmbok")
+    enforce = cfg.get("enforce", {}) or {}
+    args.methodology = (args.methodology or enforce.get("methodology")
+                        or cfg.get("methodology", {}).get("active", "dama-dmbok"))
     args.execution_mode = args.execution_mode or cfg.get("execution", {}).get("default_mode", "stepped")
     args.ceremony = args.ceremony or cfg.get("execution", {}).get("default_ceremony", "standard")
     args.deliverable_format = args.deliverable_format or cfg.get("deliverables", {}).get(
         "analytics_ds_format", {}).get("default", "notebook")
     if args.lgpd is None:
         args.lgpd = bool(cfg.get("compliance", {}).get("lgpd", {}).get("enabled", False))
+    if enforce.get("lgpd_enabled") is True:
+        args.lgpd = True  # padrão organizacional obrigatório
     if args.lgpd and args.ceremony == "fast-track":
         args.ceremony = "standard"  # trava determinística de triagem
     mp = validate_plan.methodology_path(ctx.root, args.methodology)
@@ -315,6 +320,7 @@ def cmd_init(ctx: Ctx, args: argparse.Namespace) -> dict:
     ctx.sync_spec_from_plan()
 
     state = initial_state(plan)
+    state["org_overlay"] = (cfg.get("_org") or {}).get("id")
     ctx.event(state, "SPEC_INITIALIZED", methodology=plan["methodology"], mode=plan["execution_mode"])
     ctx.save_state(state)
     return {"message": f"SPEC criada em {ctx.dir}", "files": ["SPEC.md", "plan.json", "state.json"]}

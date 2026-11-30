@@ -58,14 +58,14 @@
         "pattern": "(?i)(NODE_TLS_REJECT_UNAUTHORIZED\\s*=\\s*0|AZURE_CLI_DISABLE_CONNECTION_VERIFICATION|verify\\s*=\\s*False|\\bcurl\\b[^\\n]*\\s(-k|--insecure)\\b)",
         "severity": "CRITICAL",
         "decision": "deny",
-        "reason": "Proibido desativar verificação TLS (RULE-05). Configure um bundle CA corporativo via REQUESTS_CA_BUNDLE, SSL_CERT_FILE ou NODE_EXTRA_CA_CERTS."
+        "reason": "Proibido desativar verificação TLS (RULE-02). Configure um bundle CA corporativo via REQUESTS_CA_BUNDLE, SSL_CERT_FILE ou NODE_EXTRA_CA_CERTS."
       }
     ],
     "blockedCodePatterns": [
       {
         "id": "SEC-TLS-BYPASS-CODE",
         "pattern": "(?i)(verify\\s*=\\s*False|NODE_TLS_REJECT_UNAUTHORIZED\\s*=\\s*[\"']?0[\"']?|AZURE_CLI_DISABLE_CONNECTION_VERIFICATION\\s*=\\s*[\"']?(1|true)[\"']?|ssl\\._create_unverified_context)",
-        "reason": "Proibido desativar verificação TLS em código/configuração (RULE-05). Use um bundle de CAs confiável."
+        "reason": "Proibido desativar verificação TLS em código/configuração (RULE-02). Use um bundle de CAs confiável."
       }
     ],
     "secretPatterns": [

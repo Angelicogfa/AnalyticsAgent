@@ -13,6 +13,8 @@ Modo Dual (workspace template ou Plugin Global via PLUGIN_ROOT/PLUGIN_DATA). Pre
   1. <workspace>/ops/governance/policy.json
   2. <PLUGIN_ROOT>/ops/governance/policy.json
   3. caminhos relativos ao script
+Padrões organizacionais (opcionais) são aplicados por cima via `.agents/lib/org_overlay.py`, sem afrouxar o piso
+de segurança do projeto.
 """
 
 from __future__ import annotations
@@ -26,6 +28,21 @@ import sys
 from pathlib import Path
 
 DECISION_RANK = {"allow": 0, "force_ask": 1, "deny": 2}
+
+
+def _org_overlay():
+    """Carrega `.agents/lib/org_overlay.py` (ou `<plugin>/lib/`); ausente => apenas padrões do projeto."""
+    import importlib.util
+
+    path = Path(__file__).resolve().parent.parent / "lib" / "org_overlay.py"
+    if not path.exists():
+        return None
+    spec = importlib.util.spec_from_file_location("aa_org_overlay", path)
+    if not spec or not spec.loader:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def resolve_workspace_root(payload: dict) -> Path:
@@ -71,7 +88,9 @@ def load_policy(workspace_root: Path) -> dict:
     script_dir = Path(__file__).resolve().parent
     candidates.append(script_dir.parent / "ops" / "governance" / "policy.json")
     candidates.append(script_dir.parents[1] / "ops" / "governance" / "policy.json")
-    return _first_existing_json(candidates)
+    policy = _first_existing_json(candidates)
+    org = _org_overlay()
+    return org.effective_policy(policy, workspace_root) if org else policy
 
 
 def load_config(workspace_root: Path) -> dict:
@@ -80,7 +99,9 @@ def load_config(workspace_root: Path) -> dict:
     if plugin_root:
         candidates.append(plugin_root / "config.json")
     candidates.append(Path(__file__).resolve().parent.parent / "config.json")
-    return _first_existing_json(candidates)
+    config = _first_existing_json(candidates)
+    org = _org_overlay()
+    return org.effective_config(config, workspace_root) if org else config
 
 
 def find_active_auto_spec(workspace_root: Path) -> dict | None:

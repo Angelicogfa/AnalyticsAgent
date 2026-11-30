@@ -62,12 +62,31 @@ def _read_json(path: Path) -> dict | None:
         return None
 
 
+def _org_overlay():
+    """Camada organizacional opcional (`.agents/lib/org_overlay.py`)."""
+    import importlib.util
+
+    path = SCRIPT_DIR.parent / "lib" / "org_overlay.py"
+    if not path.exists():
+        return None
+    spec = importlib.util.spec_from_file_location("aa_org_overlay", path)
+    if not spec or not spec.loader:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def load_config(root: Path) -> dict:
+    """Configuração efetiva = padrões do projeto + overlay organizacional (se houver)."""
+    config = FALLBACK_CONFIG
     for cand in (root / ".agents" / "config.json", SCRIPT_DIR.parent / "config.json"):
         data = _read_json(cand)
         if data is not None:
-            return data
-    return FALLBACK_CONFIG
+            config = data
+            break
+    org = _org_overlay()
+    return org.effective_config(config, root) if org else config
 
 
 def methodology_path(root: Path, methodology: str) -> Path | None:
@@ -409,6 +428,33 @@ def validate(plan: dict, root: Path, config: dict | None = None) -> tuple[list[s
                     errors.append(f"[R8] {ph['phase_id']}: validate_odcs.py exige --check-pii quando lgpd_enabled=true")
     elif any(ph.get("handles_personal_data") for ph in phases):
         warnings.append("[R8] fases com handles_personal_data=true mas lgpd_enabled=false (módulo LGPD desativado)")
+
+    # (+) Valores permitidos pela configuração efetiva (projeto + overlay organizacional)
+    exec_cfg = config.get("execution", {})
+    if exec_cfg.get("allowed_modes") and plan["execution_mode"] not in exec_cfg["allowed_modes"]:
+        errors.append(f"[CFG] execution_mode '{plan['execution_mode']}' fora de {exec_cfg['allowed_modes']}")
+    if exec_cfg.get("allowed_ceremonies") and plan["ceremony"] not in exec_cfg["allowed_ceremonies"]:
+        errors.append(f"[CFG] ceremony '{plan['ceremony']}' fora de {exec_cfg['allowed_ceremonies']}")
+    allowed_fmt = config.get("deliverables", {}).get("analytics_ds_format", {}).get("allowed")
+    if allowed_fmt and plan.get("default_ds_deliverable_format", allowed_fmt[0]) not in allowed_fmt:
+        errors.append(f"[CFG] default_ds_deliverable_format fora de {allowed_fmt}")
+
+    # (+) Padrões organizacionais obrigatórios (`enforce` do overlay; ausente = nada a impor)
+    enforce = config.get("enforce", {}) or {}
+    if enforce.get("lgpd_enabled") is True and not lgpd:
+        errors.append("[ORG] a organização exige lgpd_enabled=true")
+    if enforce.get("methodology") and plan["methodology"] != enforce["methodology"]:
+        errors.append(f"[ORG] a organização exige methodology='{enforce['methodology']}'")
+    if enforce.get("require_critic_review_all_phases"):
+        for ph in phases:
+            if not ph["validation_flow"]["require_critic_review"]:
+                errors.append(f"[ORG] a organização exige require_critic_review=true (fase {ph['phase_id']})")
+    for needle in enforce.get("required_base_checks", []) or []:
+        for ph in phases:
+            if not any(needle in c for c in ph["validation_flow"]["base_checks"]):
+                errors.append(f"[ORG] fase {ph['phase_id']} sem base_check obrigatório da organização: {needle}")
+    for w in (config.get("_org") or {}).get("warnings", []):
+        warnings.append(f"[ORG] {w}")
 
     # (+) Allowlist de comandos (ADJ-11)
     prefixes = config.get("execution", {}).get("allowed_check_prefixes", FALLBACK_CONFIG["execution"]["allowed_check_prefixes"])

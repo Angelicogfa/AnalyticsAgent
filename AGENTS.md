@@ -49,14 +49,20 @@ Fim:  FINAL_INTEGRITY_CHECK determinístico (LLM só em exceção) → COMPLETED
 ## 6. LGPD (opt-in)
 `lgpd: true` força `standard`, carrega `lgpd-privacy-compliance`, exige base legal e mascaramento, ativa `validate_odcs.py --check-pii` e o veto de privacidade. Fase com `handles_personal_data: true` precisa de `gate_mode: human_checkpoint` **ou** `scan_pii_outputs.py` em `base_checks`.
 
-## 7. Curadoria e Contexto
-- Lições recorrentes (≥ 3 ocorrências) → `python ops/curate_lessons.py` gera **propostas**; promoção a SKILL/RULE só via PR humano.
-- `AGENTS.md` + `.agents/rules/*.md` consolidados < 24 KB. Higiene: `python ops/check_repo_hygiene.py`.
+## 7. Padrões Organizacionais (overlay opcional)
+O projeto é agnóstico de organização. Padrões de uma organização são aplicados **por cima** dos do projeto via overlay
+(`$ANALYTICS_ORG_DIR`, `.agents/org/` ou `<plugin>/org/`): `config.json` (+ `enforce`), `policy.json`, `rules/*.md`.
+O overlay pode endurecer, nunca afrouxar o piso de segurança do projeto. Sem overlay, valem só os padrões do projeto.
+Se o bootstrap da sessão listar regras da organização, leia-as antes de planejar. Guia: `.agents/org.example/README.md`.
 
-## 8. Mapa do Harness
+## 8. Curadoria e Contexto
+- Lições recorrentes (≥ 3 ocorrências) → `python ops/curate_lessons.py` gera **propostas**; promoção a SKILL/RULE só via PR humano.
+- `AGENTS.md` + `.agents/rules/*.md` (+ regras da organização) consolidados < 24 KB. Higiene: `python ops/check_repo_hygiene.py`.
+
+## 9. Mapa do Harness
 | Camada | Caminho |
 | :--- | :--- |
-| Configuração | `.agents/config.json` (metodologia, intake, triagem, modos, testes, LGPD, escopos) |
+| Configuração | `.agents/config.json` (metodologia, intake, triagem, modos, testes, LGPD, escopos) + overlay org. opcional |
 | Regras | `.agents/rules/` (00 governança · 01 rigor estatístico · 02 MCP/TLS/runtime) |
 | Agentes / Skills | `.agents/agents/` (7, plano) · `.agents/skills/` |
 | Metodologias | `.agents/methodologies/<id>/` (`methodology.json`, `rules.md`, `spec-template.md`) |

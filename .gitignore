@@ -44,3 +44,6 @@ knowledge/.index/*.db-shm
 ops/telemetry/events.jsonl
 ops/telemetry/*.tmp
 ops/curation/*.json
+
+# Overlay de padrões organizacionais (fora do template aberto; remova se o repositório for da própria organização)
+.agents/org/

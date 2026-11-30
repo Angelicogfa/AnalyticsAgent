@@ -62,6 +62,15 @@ def count_earned_rules(root: Path) -> int:
 
 def curate(root: Path) -> dict:
     config = load_json(root / ".agents" / "config.json", {})
+    overlay = root / ".agents" / "lib" / "org_overlay.py"
+    if overlay.exists():
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("aa_org_overlay", overlay)
+        if spec and spec.loader:
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            config = mod.effective_config(config, root)
     curation = config.get("curation", {})
     threshold = int(curation.get("min_recurrence_threshold", 3))
     max_rules = int(curation.get("max_active_earned_rules", 15))

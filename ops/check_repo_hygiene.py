@@ -6,7 +6,8 @@ Verifica:
   2. Zero referências aos IDs de agentes legados da v1 (removidos ou renomeados).
   3. `.agents/agents/` plano com exatamente os 7 agentes do registro em `.agents/config.json`,
      coerente com `.agents/agents.json`.
-  4. Orçamento de contexto: `AGENTS.md` < 24 KB e AGENTS.md + `.agents/rules/*.md` consolidados < 24 KB.
+  4. Orçamento de contexto: `AGENTS.md` < 24 KB e AGENTS.md + `.agents/rules/*.md` (+ `.agents/org/rules/*.md`,
+     quando houver overlay organizacional) consolidados < 24 KB.
 
 Documentação histórica (CHANGELOG.md, docs/migration/) e este próprio script são permitidos.
 Uso: python ops/check_repo_hygiene.py [--root .] [--output relatorio.json]
@@ -120,6 +121,9 @@ def check_context_budget(root: Path) -> list[dict]:
     if total >= MAX_CONTEXT_BYTES:
         findings.append({"ruleId": "CONTEXT-AGENTS-MD", "file": "AGENTS.md", "line": 0, "bytes": total})
     for rf in sorted((root / ".agents" / "rules").glob("*.md")):
+        total += rf.stat().st_size
+    # Regras do overlay organizacional (se presente) também consomem o orçamento de contexto
+    for rf in sorted((root / ".agents" / "org" / "rules").glob("*.md")):
         total += rf.stat().st_size
     if total >= MAX_CONTEXT_BYTES:
         findings.append({"ruleId": "CONTEXT-CONSOLIDATED", "file": ".agents/rules/", "line": 0, "bytes": total})

@@ -21,6 +21,21 @@ def resolve_plugin_root() -> Path | None:
     return Path(raw) if raw else None
 
 
+def _org_overlay():
+    """Carrega `.agents/lib/org_overlay.py` (ou `<plugin>/lib/`); ausente => apenas padrões do projeto."""
+    import importlib.util
+
+    path = Path(__file__).resolve().parent.parent / "lib" / "org_overlay.py"
+    if not path.exists():
+        return None
+    spec = importlib.util.spec_from_file_location("aa_org_overlay", path)
+    if not spec or not spec.loader:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def list_active_specs(workspace_root: Path) -> list[str]:
     """Lista SPECs v2.2 (`specs/active/<SPEC-ID>/`) com status do plano, modo e fase corrente."""
     active_dir = workspace_root / "specs" / "active"
@@ -53,13 +68,16 @@ def load_config(workspace_root: Path) -> dict:
     if plugin_root:
         candidates.append(plugin_root / "config.json")
     candidates.append(Path(__file__).resolve().parent.parent / "config.json")
+    config: dict = {}
     for c in candidates:
         if c.exists():
             try:
-                return json.loads(c.read_text(encoding="utf-8"))
+                config = json.loads(c.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
-                return {}
-    return {}
+                config = {}
+            break
+    org = _org_overlay()
+    return org.effective_config(config, workspace_root) if org else config
 
 
 def count_skill_candidates(workspace_root: Path, threshold: int = 3) -> int:
@@ -101,6 +119,16 @@ def main() -> None:
     inbox_pdfs = count_inbox_pdfs(workspace_root)
 
     spec_line = ", ".join(specs) if specs else "nenhuma SPEC ativa em specs/active/"
+    org = _org_overlay()
+    org_dir = org.find_org_dir(workspace_root) if org else None
+    if org_dir:
+        rules = [p.name for p in org.org_rule_files(org_dir)]
+        org_note = (
+            f" Padrões organizacionais ativos: '{org.org_manifest(org_dir).get('id')}' ({org_dir})"
+            + (f"; leia também as regras da organização: {', '.join(rules)}." if rules else ".")
+        )
+    else:
+        org_note = " Padrões organizacionais: nenhum overlay (apenas padrões do projeto)."
     kb_note = f" PDFs novos em knowledge/inbox/: {inbox_pdfs}." if inbox_pdfs else ""
     warmup_hint = (
         " Workspace ainda sem estrutura de dados? Use a skill `project-warmup` (init-workspace)."
@@ -109,7 +137,7 @@ def main() -> None:
     )
     msg = (
         f"[AnalyticsAgent v2.2 — Modo {mode}] Metodologia: {methodology} | modo padrão: {exec_mode} | "
-        f"LGPD: {'ativo' if lgpd else 'desativado (opt-in)'}. "
+        f"LGPD: {'ativo' if lgpd else 'desativado (opt-in)'}.{org_note} "
         f"SPECs ativas: {spec_line}. "
         f"Padrões com recorrência >= {threshold} aguardando curadoria offline: {candidates}.{kb_note}{warmup_hint} "
         "Lembrete P0: Intake -> Triagem -> Grounding -> SPEC.md + plan.json (spec_cli.py sync) -> "

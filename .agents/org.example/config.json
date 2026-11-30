@@ -1,0 +1,12 @@
+{
+  "execution": {
+    "default_phase_gate_mode": "human_checkpoint",
+    "allowed_ceremonies": ["standard"],
+    "auto_mode_boundaries": { "max_tool_calls_per_spec": 40 }
+  },
+  "compliance": { "lgpd": { "enabled": true } },
+  "enforce": {
+    "lgpd_enabled": true,
+    "require_critic_review_all_phases": true
+  }
+}
