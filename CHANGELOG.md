@@ -31,6 +31,13 @@
   permanecem agnósticos; padrões de uma organização são aplicados por cima via `$ANALYTICS_ORG_DIR`, `.agents/org/`
   ou `warmup install --org-dir`, sem afrouxar o piso de segurança do projeto. Exemplo em `.agents/org.example/`.
 
+- **Revisão sistêmica (R-01..R-14, ver `docs/migration/`)**: HITL determinístico para atos humanos da FSM e
+  veredito exclusivo do critic com parecer obrigatório; testes de cenários em `tests/specs/<SPEC-ID>/phase_<pid>/`;
+  veredito atrelado ao fingerprint do plano; `status` exclusivo da FSM; `stepped` com aprovação humana por fase;
+  saída para auditoria final rejeitada (`revise --reopen`); correções no `phased_workflow.py` (plugin, despacho);
+  comandos internos fora da allowlist do plano; chaves de configuração antes sem efeito implementadas; grounding
+  obrigatório em `standard`; orçamento de tool calls em `budget.json`; sync com direção por hashes.
+
 ### Removido
 - Escopo FinOps completo: agente `de-finops-performance`, regra `02-finops-and-cost-tiering.md`, skill
   `finops-cost-estimator`, seção `finops` do `policy.json` e o hook `security_finops_gate.py` (substituído por

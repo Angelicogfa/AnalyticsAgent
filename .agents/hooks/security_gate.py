@@ -104,20 +104,34 @@ def load_config(workspace_root: Path) -> dict:
     return org.effective_config(config, workspace_root) if org else config
 
 
-def find_active_auto_spec(workspace_root: Path) -> dict | None:
-    """Retorna o state.json da SPEC em execução no modo `auto`, se houver."""
+def find_active_auto_specs(workspace_root: Path) -> list[dict]:
+    """SPECs em execução no modo `auto`, com o contador de tool calls lido de `budget.json`.
+
+    O contador vive em arquivo próprio (escrito só pelo telemetry_logger) para não disputar `state.json` com a FSM.
+    """
     active = workspace_root / "specs" / "active"
+    found: list[dict] = []
     if not active.exists():
-        return None
+        return found
     for state_file in sorted(active.glob("*/state.json")):
         try:
             state = json.loads(state_file.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
         if state.get("spec_status") == "IN_PROGRESS" and state.get("execution_mode") == "auto":
+            budget = state_file.with_name("budget.json")
+            try:
+                state["tool_calls"] = int(json.loads(budget.read_text(encoding="utf-8")).get("tool_calls", 0))
+            except (OSError, json.JSONDecodeError, ValueError):
+                state["tool_calls"] = 0
             state["_path"] = str(state_file)
-            return state
-    return None
+            found.append(state)
+    return found
+
+
+def find_active_auto_spec(workspace_root: Path) -> dict | None:
+    specs = find_active_auto_specs(workspace_root)
+    return specs[0] if specs else None
 
 
 def record_gate_event(workspace_root: Path, payload: dict, decision: str, rule_id: str, reason: str) -> None:
@@ -155,11 +169,30 @@ def evaluate_command(cmd: str, policy: dict) -> tuple[str, str, str]:
     return "allow", "OK", "Comando aprovado pelo gate determinístico."
 
 
+def evaluate_fsm_command(cmd: str, policy: dict, agent: str = "") -> tuple[str, str, str]:
+    """Atos humanos da FSM e veredito exclusivo do governance-critic (HITL determinístico)."""
+    fsm_gov = policy.get("fsmGovernance", {})
+    for rule in fsm_gov.get("hitlCommandPatterns", []):
+        if re.search(rule["pattern"], cmd):
+            return rule.get("decision", "force_ask"), rule["id"], rule["reason"]
+    for rule in fsm_gov.get("criticOnlyCommandPatterns", []):
+        if re.search(rule["pattern"], cmd) and agent != rule.get("allowedAgent"):
+            return rule.get("decision", "force_ask"), rule["id"], rule["reason"]
+    return "allow", "OK", "Comando da FSM permitido."
+
+
 def evaluate_file_write(args: dict, policy: dict) -> tuple[str, str, str]:
     target_path = str(args.get("Path", ""))
     content = str(args.get("Content", "") or args.get("Replacement", ""))
 
     normalized = target_path.replace("\\", "/").lower()
+    for pat in policy.get("fsmGovernance", {}).get("protectedStatePathPatterns", []):
+        if re.search(pat, normalized):
+            return (
+                "deny",
+                "FSM-STATE-PROTECTED",
+                "Arquivos de estado da FSM (state.json, budget.json, *.sync.json) só são escritos pela própria FSM/hooks.",
+            )
     if normalized.endswith("ops/governance/policy.json") or normalized.endswith(".agents/config.json"):
         return (
             "force_ask",
@@ -254,6 +287,10 @@ def evaluate_auto_mode(
         )
 
     cmd = str(args.get("CommandLine", "")) if tool_name == "run_command" else ""
+    if cmd and boundaries.get("require_hitl_for_destructive_ops", True):
+        for pat in auto_pol.get("destructiveCommandPatterns", []):
+            if re.search(pat, cmd):
+                return "force_ask", "AUTO-DESTRUCTIVE", f"{spec_id}: operação destrutiva no modo auto exige HITL."
     if cmd and boundaries.get("require_hitl_for_git_push", True):
         if re.search(auto_pol.get("gitPushPattern", r"(?i)\bgit\s+push\b"), cmd):
             return "force_ask", "AUTO-GIT-PUSH", f"{spec_id}: `git push` no modo auto exige confirmação humana."
@@ -308,11 +345,12 @@ def evaluate(payload: dict, workspace_root: Path, policy: dict, config: dict) ->
     tool_name = str(tool_call.get("name", ""))
     args = tool_call.get("args") or {}
 
+    agent = os.environ.get("ANALYTICS_AGENT_ROLE", "").strip() or str(payload.get("agentName", "") or "")
     if tool_name == "run_command":
-        base = evaluate_command(str(args.get("CommandLine", "")), policy)
+        cmd = str(args.get("CommandLine", ""))
+        base = _worst(evaluate_command(cmd, policy), evaluate_fsm_command(cmd, policy, agent))
     elif tool_name in {"write_file", "edit_file"}:
         base = evaluate_file_write(args, policy)
-        agent = os.environ.get("ANALYTICS_AGENT_ROLE", "").strip() or str(payload.get("agentName", "") or "")
         base = _worst(base, evaluate_write_scope(agent, str(args.get("Path", "")), workspace_root, config))
     elif tool_name == "call_mcp_tool" or any(k in tool_name.lower() for k in ("fabric", "aws", "powerbi", "mcp")):
         base = evaluate_mcp_call(tool_name, args, policy)
@@ -321,8 +359,10 @@ def evaluate(payload: dict, workspace_root: Path, policy: dict, config: dict) ->
 
     if base[0] == "deny":
         return base
-    auto = evaluate_auto_mode(tool_name, args, policy, config, find_active_auto_spec(workspace_root))
-    return _worst(base, auto)
+    results = [base] + [
+        evaluate_auto_mode(tool_name, args, policy, config, st) for st in find_active_auto_specs(workspace_root)
+    ]
+    return _worst(*results)
 
 
 def main() -> None:

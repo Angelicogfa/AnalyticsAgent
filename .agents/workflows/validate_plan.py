@@ -49,7 +49,21 @@ FAST_TRACK_FLAGS = (
     "no_odcs_contract_breaking_change",
     "no_new_ml_model_or_gold_table",
 )
-MAPPED_TEST_RX = re.compile(r"^tests/phase_(p[0-9]+)/[A-Za-z0-9_./-]+\.py(::[A-Za-z_][A-Za-z0-9_]*)?$")
+# Testes de cenários accepted são namespaced por SPEC para evitar colisão entre SPECs com a mesma fase.
+MAPPED_TEST_RX = re.compile(
+    r"^tests/specs/(SPEC-[0-9]{4}-[0-9]{3,})/phase_(p[0-9]+)/[A-Za-z0-9_./-]+\.py(::[A-Za-z_][A-Za-z0-9_]*)?$"
+)
+
+
+def phase_tests_dir(spec_id: str, phase_id: str) -> str:
+    return f"tests/specs/{spec_id}/phase_{phase_id.lower()}"
+
+
+def effective_gate(plan: dict, phase: dict) -> str:
+    """`stepped` pausa para aprovação humana em toda fase (exceto fast-track); `auto` respeita o gate declarado."""
+    if plan.get("execution_mode") == "auto" or plan.get("ceremony") == "fast-track":
+        return phase.get("gate_mode", "human_checkpoint")
+    return "human_checkpoint"
 
 
 # ---------------------------------------------------------------------------
@@ -89,8 +103,9 @@ def load_config(root: Path) -> dict:
     return org.effective_config(config, root) if org else config
 
 
-def methodology_path(root: Path, methodology: str) -> Path | None:
-    for base in (root / ".agents" / "methodologies", SCRIPT_DIR.parent / "methodologies"):
+def methodology_path(root: Path, methodology: str, config: dict | None = None) -> Path | None:
+    cfg_dir = ((config or load_config(root)).get("methodology", {}) or {}).get("methodologies_dir", ".agents/methodologies")
+    for base in (root / cfg_dir, root / ".agents" / "methodologies", SCRIPT_DIR.parent / "methodologies"):
         cand = base / methodology / "methodology.json"
         if cand.exists():
             return cand
@@ -318,7 +333,7 @@ def validate(plan: dict, root: Path, config: dict | None = None) -> tuple[list[s
     # (4) Metodologia dinâmica
     meth = plan["methodology"]
     available = config.get("methodology", {}).get("available", [])
-    mp = methodology_path(root, meth)
+    mp = methodology_path(root, meth, config)
     if available and meth not in available:
         errors.append(f"[R4] metodologia '{meth}' não está em config.methodology.available {available}")
     if not mp:
@@ -370,9 +385,19 @@ def validate(plan: dict, root: Path, config: dict | None = None) -> tuple[list[s
             errors.append("[R5] fast-track exige require_critic_review=false na fase P1")
 
     # (6) Cenários opcionais
+    testing = config.get("testing", {})
+    lo, hi = (testing.get("suggested_scenarios_per_phase_range") or [0, 99])[:2]
     for ph in phases:
         pid = ph["phase_id"]
         accepted = 0
+        n_scen = len([s for s in ph.get("test_scenarios", []) if s["status"] != "dismissed"])
+        if testing.get("suggest_scenarios_on_spec") and plan["ceremony"] == "standard" and not lo <= n_scen <= hi:
+            warnings.append(f"[ADVISORY] fase {pid} com {n_scen} cenário(s) propostos; recomendado entre {lo} e {hi}")
+        freeze_default = testing.get("freeze_accepted_tests_before_exec", True)
+        if not ph.get("freeze_accepted_tests_before_exec", freeze_default) and any(
+            s["status"] == "accepted" for s in ph.get("test_scenarios", [])
+        ):
+            errors.append(f"[R6] fase {pid}: a trava SHA-256 dos testes accepted não pode ser desativada")
         for sc in ph.get("test_scenarios", []):
             if not sc["id"].startswith(f"TS-{pid}-"):
                 errors.append(f"[R6] cenário {sc['id']} não pertence à fase {pid}")
@@ -381,17 +406,26 @@ def validate(plan: dict, root: Path, config: dict | None = None) -> tuple[list[s
             accepted += 1
             mtf = sc.get("mapped_test_file", "")
             m = MAPPED_TEST_RX.match(mtf)
+            expected_dir = phase_tests_dir(spec_id, pid)
             if not m:
-                errors.append(f"[R6] {sc['id']} accepted exige mapped_test_file válido em tests/phase_<pid>/ (atual: {mtf!r})")
-            elif m.group(1) != pid.lower():
-                errors.append(f"[R6] {sc['id']} deve mapear para tests/phase_{pid.lower()}/")
+                errors.append(f"[R6] {sc['id']} accepted exige mapped_test_file válido em {expected_dir}/ (atual: {mtf!r})")
+            elif m.group(1) != spec_id or m.group(2) != pid.lower():
+                errors.append(f"[R6] {sc['id']} deve mapear para {expected_dir}/")
+        if not testing.get("scenarios_optional", True) and plan["ceremony"] == "standard" and accepted == 0:
+            errors.append(f"[R6] testing.scenarios_optional=false: fase {pid} exige ao menos 1 cenário accepted")
         high_risk = ph.get("handles_personal_data") or any(
             "gold" in a.lower() for t in ph["tasks"] for a in t["artifacts_out"]
         )
-        if high_risk and accepted == 0:
+        if high_risk and accepted == 0 and testing.get("advisory_warning_on_empty_high_risk_phase", True):
             warnings.append(f"[ADVISORY] fase {pid} de alto risco (PII/Gold) sem cenários accepted")
 
     # (7) DS/Analytics
+    ds_cfg = config.get("deliverables", {}).get("analytics_ds_format", {})
+    strict_nb = ds_cfg.get("enforce_clean_notebook_execution", True)
+    strict_metrics = ds_cfg.get("export_metrics_contract", True)
+    nb_dir = ds_cfg.get("notebook_dir", "notebooks").rstrip("/")
+    py_dir = ds_cfg.get("python_dir", "src").rstrip("/")
+    metrics_dir = ds_cfg.get("metrics_dir", "outputs").rstrip("/")
     for ph in phases:
         base = " ".join(ph["validation_flow"]["base_checks"])
         for t in ph["tasks"]:
@@ -401,23 +435,27 @@ def validate(plan: dict, root: Path, config: dict | None = None) -> tuple[list[s
             fmt = effective_ds_format(plan, ph, t, config)
             outs = t["artifacts_out"]
             if fmt == "notebook":
-                if not any(a.endswith(".ipynb") and a.startswith(f"notebooks/{spec_id}/") for a in outs):
-                    errors.append(f"[R7] {t['id']} (notebook) exige .ipynb em notebooks/{spec_id}/")
+                if not any(a.endswith(".ipynb") and a.startswith(f"{nb_dir}/{spec_id}/") for a in outs):
+                    errors.append(f"[R7] {t['id']} (notebook) exige .ipynb em {nb_dir}/{spec_id}/")
                 if "verify_notebook.py" not in t["verification_cmd"] and "verify_notebook.py" not in base:
-                    errors.append(f"[R7] {t['id']} (notebook) exige verify_notebook.py em verification_cmd ou base_checks")
-                if not any(a == f"outputs/{spec_id}/{ph['phase_id']}_metrics.json" for a in outs):
-                    warnings.append(f"[R7] {t['id']} sem outputs/{spec_id}/{ph['phase_id']}_metrics.json em artifacts_out")
+                    (errors if strict_nb else warnings).append(
+                        f"[R7] {t['id']} (notebook) exige verify_notebook.py em verification_cmd ou base_checks")
+                metrics = f"{metrics_dir}/{spec_id}/{ph['phase_id']}_metrics.json"
+                if metrics not in outs:
+                    (errors if strict_metrics else warnings).append(
+                        f"[R7] {t['id']} (notebook) exige {metrics} em artifacts_out")
             else:
-                if not any(a.endswith(".py") and a.startswith("src/") for a in outs):
-                    errors.append(f"[R7] {t['id']} (python) exige .py em src/")
+                if not any(a.endswith(".py") and a.startswith(f"{py_dir}/") for a in outs):
+                    errors.append(f"[R7] {t['id']} (python) exige .py em {py_dir}/")
             if "check_leakage.py" not in t["verification_cmd"] and "check_leakage.py" not in base:
                 warnings.append(f"[R7] {t['id']} sem check_leakage.py (recomendado para DS/Analytics)")
 
-    # (8) Blindagem auto + LGPD
+    # (8) Blindagem auto + LGPD (gate efetivo: stepped => human_checkpoint)
+    strict_pii = config.get("compliance", {}).get("lgpd", {}).get("strict_pii_veto", True)
     if lgpd:
         for ph in phases:
             checks = ph["validation_flow"]["base_checks"]
-            if ph.get("handles_personal_data") and ph["gate_mode"] != "human_checkpoint":
+            if ph.get("handles_personal_data") and effective_gate(plan, ph) != "human_checkpoint":
                 if not any("scan_pii_outputs.py" in c for c in checks):
                     errors.append(
                         f"[R8] fase {ph['phase_id']} com dados pessoais e gate auto exige scan_pii_outputs.py em base_checks"
@@ -425,9 +463,16 @@ def validate(plan: dict, root: Path, config: dict | None = None) -> tuple[list[s
             phase_cmds = checks + [t["verification_cmd"] for t in ph["tasks"]]
             for c in phase_cmds:
                 if "validate_odcs.py" in c and "--check-pii" not in c:
-                    errors.append(f"[R8] {ph['phase_id']}: validate_odcs.py exige --check-pii quando lgpd_enabled=true")
+                    (errors if strict_pii else warnings).append(
+                        f"[R8] {ph['phase_id']}: validate_odcs.py exige --check-pii quando lgpd_enabled=true")
     elif any(ph.get("handles_personal_data") for ph in phases):
         warnings.append("[R8] fases com handles_personal_data=true mas lgpd_enabled=false (módulo LGPD desativado)")
+
+    # (+) Semântica dos modos: em stepped, gate `auto` declarado é tratado como human_checkpoint
+    if plan["execution_mode"] == "stepped" and plan["ceremony"] == "standard":
+        auto_gates = [ph["phase_id"] for ph in phases if ph["gate_mode"] == "auto"]
+        if auto_gates:
+            warnings.append(f"[MODE] execution_mode=stepped: gate_mode=auto em {auto_gates} será human_checkpoint")
 
     # (+) Valores permitidos pela configuração efetiva (projeto + overlay organizacional)
     exec_cfg = config.get("execution", {})

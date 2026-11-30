@@ -28,4 +28,4 @@ skills:
 3. **Registry, drift e rollout** (`drift-observability`): pinning imutável, PSI/KS, SLOs, Shadow → Canary → Champion e rollback N-1.
 4. **Runtime MCP** (`multicloud-mcp-runtime`): `verify_mcp_env.py`, Python 3.11/3.12, zero bypass TLS (`RULE-02`).
 
-**Não altera `tests/phase_*/`.** Zero dados pessoais em logs, métricas e traces.
+**Não altera `tests/specs/*/phase_*/`.** Zero dados pessoais em logs, métricas e traces.

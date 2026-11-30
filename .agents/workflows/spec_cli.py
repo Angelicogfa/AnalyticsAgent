@@ -7,9 +7,14 @@ Escopo estrutural sincronizado (ADJ-10):
     run_prior_phase_regression (colunas "Especialista(s)" e "Checks Base" são derivadas do plano);
   * tabelas "Cenários de Teste Sugeridos — Fase `Pn`": status, type, given, when, then, mapped_test_file.
 
+O campo `status` é exclusivo da FSM (`data_task_orchestrator.py`): `--from-spec` rejeita mudanças de status.
+
+Direção do `sync` sem flag: decidida pelo registro de hashes do último sync (`<plan>.sync.json`), nunca por mtime.
+Só um lado alterado desde o último sync => ele é a origem; ambos alterados ou sem registro => exige flag explícita.
+
 Comandos:
-  sync     --spec-id <ID> [--from-spec | --from-plan | --check]   (sem flag: o arquivo mais recente vence)
-  validate --spec-id <ID>                                         (estrutura mínima do SPEC.md)
+  sync     --spec-id <ID> [--from-spec | --from-plan | --check]
+  validate --spec-id <ID>   (estrutura mínima + conteúdo obrigatório: intake e, com LGPD, base legal/mascaramento)
 Caminhos explícitos: --spec-path <SPEC.md> --plan-path <plan.json> (ex.: golden SPECs). --root = workspace.
 """
 
@@ -300,7 +305,15 @@ def _check_enum(kind: str, value, where: str) -> None:
 
 
 def apply_spec_to_plan(view: dict, plan: dict) -> dict:
+    fm_status = view["frontmatter"].get("status")
+    if fm_status is not None and fm_status != plan.get("status"):
+        raise SyncError(
+            f"status é gerido exclusivamente pela FSM (SPEC.md={fm_status!r}, plan.json={plan.get('status')!r}); "
+            "use data_task_orchestrator.py (submit/approve/revise/abort) ou sincronize com --from-plan."
+        )
     for fk, val in view["frontmatter"].items():
+        if fk == "status":
+            continue
         if fk in ENUMS:
             _check_enum(fk, val, f"frontmatter.{fk}")
         plan[FRONTMATTER_TO_PLAN[fk]] = val
@@ -460,9 +473,39 @@ def write_json(path: Path, data: dict) -> None:
     tmp.replace(path)
 
 
+def _sha(path: Path) -> str:
+    import hashlib
+
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else ""
+
+
+def sync_record_path(plan_path: Path) -> Path:
+    return plan_path.with_name(plan_path.name.removesuffix(".json") + ".sync.json")
+
+
+def record_sync(spec_path: Path, plan_path: Path) -> None:
+    """Grava os hashes do par sincronizado (base para decidir a direção do próximo sync)."""
+    write_json(sync_record_path(plan_path), {"spec_sha256": _sha(spec_path), "plan_sha256": _sha(plan_path)})
+
+
+def auto_direction(spec_path: Path, plan_path: Path) -> str:
+    rec_path = sync_record_path(plan_path)
+    if not rec_path.exists():
+        raise SyncError("Sem registro de sync anterior: informe --from-spec ou --from-plan explicitamente.")
+    rec = json.loads(rec_path.read_text(encoding="utf-8"))
+    spec_changed = _sha(spec_path) != rec.get("spec_sha256")
+    plan_changed = _sha(plan_path) != rec.get("plan_sha256")
+    if spec_changed and not plan_changed:
+        return "from-spec"
+    if plan_changed and not spec_changed:
+        return "from-plan"
+    raise SyncError("SPEC.md e plan.json mudaram desde o último sync: escolha --from-spec ou --from-plan.")
+
+
 def sync_from_plan(spec_path: Path, plan_path: Path) -> None:
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
     spec_path.write_text(render_spec_from_plan(spec_path.read_text(encoding="utf-8"), plan), encoding="utf-8")
+    record_sync(spec_path, plan_path)
 
 
 def sync_from_spec(spec_path: Path, plan_path: Path) -> None:
@@ -476,9 +519,10 @@ def sync_from_spec(spec_path: Path, plan_path: Path) -> None:
 def sync(spec_path: Path, plan_path: Path, direction: str = "auto") -> dict:
     divergences = check(spec_path, plan_path)
     if not divergences:
+        record_sync(spec_path, plan_path)
         return {"synced": True, "direction": "none", "divergences": []}
     if direction == "auto":
-        direction = "from-spec" if spec_path.stat().st_mtime > plan_path.stat().st_mtime else "from-plan"
+        direction = auto_direction(spec_path, plan_path)
     if direction == "from-spec":
         sync_from_spec(spec_path, plan_path)
     else:
@@ -501,6 +545,46 @@ def validate_spec(spec_path: Path) -> dict:
         "missingFrontmatter": missing_fm, "missingSections": missing_sec,
         "valid": status_ok and not missing_fm and not missing_sec,
     }
+
+
+INTAKE_LABELS = {
+    "measurable_objective": "Objetivo mensurável",
+    "data_source_and_target": "Fonte e destino dos dados",
+    "expected_granularity": "Granularidade esperada",
+    "target_environment": "Ambiente alvo",
+    "execution_and_privacy_constraints": "Restrições operacionais e de privacidade",
+}
+LGPD_LABELS = {
+    "require_legal_basis_in_spec": "Base legal",
+    "require_masking_policy_for_analytics": "Política de minimização e mascaramento",
+}
+PLACEHOLDER_RX = re.compile(r"<[^>`]{2,}>")
+
+
+def _labeled_value(text: str, label: str) -> str | None:
+    m = re.search(rf"(?m)^\s*-\s*\*\*{re.escape(label)}[^*]*\*\*:?\s*(.*)$", text)
+    return m.group(1).strip() if m else None
+
+
+def validate_spec_content(text: str, plan: dict, config: dict) -> list[str]:
+    """Conteúdo obrigatório do SPEC.md (determinístico): campos do Intake e, com LGPD, Seção 8."""
+    errors: list[str] = []
+    intake = config.get("intake", {})
+    for field in intake.get("required_intake_fields", []):
+        label = INTAKE_LABELS.get(field)
+        if not label:
+            continue
+        val = _labeled_value(text, label)
+        if not val or PLACEHOLDER_RX.search(val):
+            errors.append(f"[INTAKE] campo obrigatório '{label}' ausente ou com placeholder no SPEC.md")
+    lgpd_cfg = config.get("compliance", {}).get("lgpd", {})
+    if plan.get("lgpd_enabled"):
+        for key, label in LGPD_LABELS.items():
+            if lgpd_cfg.get(key, True):
+                val = _labeled_value(text, label)
+                if not val or PLACEHOLDER_RX.search(val):
+                    errors.append(f"[LGPD] '{label}' ausente ou com placeholder na Seção 8 do SPEC.md")
+    return errors
 
 
 def main() -> int:

@@ -137,7 +137,7 @@
           "given": "Notebook com coluna cpf na origem",
           "when": "scan_pii_outputs.py varre outputs e células",
           "then": "Nenhum CPF em texto claro",
-          "mapped_test_file": "tests/phase_p1/test_no_pii.py::test_outputs_have_no_cpf"
+          "mapped_test_file": "tests/specs/SPEC-2026-902/phase_p1/test_no_pii.py::test_outputs_have_no_cpf"
         },
         {
           "id": "TS-P1-02",

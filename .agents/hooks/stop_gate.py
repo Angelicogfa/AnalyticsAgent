@@ -3,7 +3,7 @@
 
 v2.2: também expõe a checagem determinística de higiene de saída usada pelo `final_integrity_check`
 da FSM: `python stop_gate.py --integrity-check --workspace <ws> [--spec-id <id>]` (exit 0 = íntegro).
-Detecta arquivos temporários/checkpoints esquecidos em `outputs/`, `notebooks/` e `tests/phase_*/`.
+Detecta arquivos temporários/checkpoints esquecidos em `outputs/`, `notebooks/` e `tests/specs/*/phase_*/`.
 """
 
 from __future__ import annotations
@@ -42,7 +42,8 @@ def integrity_check(workspace_root: Path, spec_id: str = "") -> dict:
     roots = [workspace_root / "outputs", workspace_root / "notebooks"]
     if spec_id:
         roots = [workspace_root / "outputs" / spec_id, workspace_root / "notebooks" / spec_id]
-    roots += sorted((workspace_root / "tests").glob("phase_*"))
+    pattern = f"specs/{spec_id}/phase_*" if spec_id else "specs/*/phase_*"
+    roots += sorted((workspace_root / "tests").glob(pattern))
     leftovers: list[str] = []
     for root in roots:
         if not root.exists():

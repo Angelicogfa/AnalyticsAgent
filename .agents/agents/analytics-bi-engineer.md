@@ -25,4 +25,4 @@ skills:
 3. **Performance** (`dax-vertipaq-tuning`): `pbip_precheck.py` com 0 blockers, BPA, VertiPaq/DAX Studio, guardrails Direct Lake.
 4. **Star Schema** com V-Order, sem M2M/bidirecionais injustificados e sem Auto Date/Time.
 
-**Não altera `tests/phase_*/`.** Mutações via `powerbi-modeling-mcp` exigem SPEC `LOCKED` e confirmação humana.
+**Não altera `tests/specs/*/phase_*/`.** Mutações via `powerbi-modeling-mcp` exigem SPEC `LOCKED` e confirmação humana.

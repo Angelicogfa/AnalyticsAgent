@@ -99,7 +99,8 @@ def test_exactly_seven_flat_agents_match_registry_and_skills() -> None:
 def test_write_scopes_are_disjoint_between_planner_tester_and_executors() -> None:
     scopes = json.loads((REPO_ROOT / ".agents" / "config.json").read_text(encoding="utf-8"))["agents"]["write_scopes"]
     assert scopes["orchestrator-architect"]["allow"] == ["specs/"]
-    assert set(scopes["governance-critic"]["allow"]) == {"tests/phase_*/", "specs/active/*/reviews/"}
+    assert set(scopes["governance-critic"]["allow"]) == {"tests/specs/*/phase_*/", "specs/active/*/reviews/"}
+    assert "specs/active/*/state.json" in scopes["orchestrator-architect"]["exclude"]
     for ex in ("data-engineer", "data-scientist", "analytics-bi-engineer", "mlops-engineer"):
         assert not any(p.startswith(("tests/phase", "specs/")) for p in scopes[ex]["allow"]), ex
 

@@ -20,9 +20,13 @@ from pathlib import Path
 
 TEXT_SUFFIXES = {".json", ".csv", ".tsv", ".md", ".txt", ".log", ".html"}
 CPF_RX = re.compile(r"(?<!\d)(\d{3}\.?\d{3}\.?\d{3}-?\d{2})(?!\d)")
+CPF_FORMATTED_RX = re.compile(r"^\d{3}\.\d{3}\.\d{3}-\d{2}$")
+# 11 dígitos crus passam no dígito verificador ~1% das vezes (IDs, códigos): exigem contexto próximo
+CPF_CONTEXT_RX = re.compile(r"(?i)\bc\.?p\.?f\b|cadastro\s+de\s+pessoa")
+CONTEXT_WINDOW = 40
 CNPJ_RX = re.compile(r"(?<!\d)(\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2})(?!\d)")
 EMAIL_RX = re.compile(r"\b[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}\b")
-PHONE_RX = re.compile(r"(?<!\d)(?:\+55\s?)?\(?\d{2}\)?\s?9\d{4}-\d{4}(?!\d)")
+PHONE_RX = re.compile(r"(?<!\d)(?:\+55\s?)?\(?\d{2}\)?\s?(?:9\d{4}|[2-5]\d{3})-?\d{4}(?!\d)")
 # Domínios reservados para documentação (RFC 2606) não são dados pessoais
 SAFE_EMAIL_DOMAINS = ("example.com", "example.org", "example.net", "exemplo.com")
 
@@ -61,7 +65,10 @@ def valid_cnpj(value: str) -> bool:
 def scan_text(text: str) -> list[str]:
     kinds: list[str] = []
     for m in CPF_RX.finditer(text):
-        if valid_cpf(m.group(1)):
+        if not valid_cpf(m.group(1)):
+            continue
+        window = text[max(0, m.start() - CONTEXT_WINDOW): m.end() + CONTEXT_WINDOW]
+        if CPF_FORMATTED_RX.match(m.group(1)) or CPF_CONTEXT_RX.search(window):
             kinds.append("CPF")
     for m in CNPJ_RX.finditer(text):
         if valid_cnpj(m.group(1)):

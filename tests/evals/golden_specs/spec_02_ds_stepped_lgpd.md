@@ -133,7 +133,7 @@ created_at: "2026-11-30"
 
 | ID | Status (`suggested` / `accepted` / `dismissed`) | Categoria (`type`) | Dado (*Given*) | Quando (*When*) | Então (*Then*) | Arquivo de Teste (`mapped_test_file`, se `accepted`) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `TS-P1-01` | `suggested` | `contract_and_pii` | Notebook com coluna cpf na origem | scan_pii_outputs.py varre outputs e células | Nenhum CPF em texto claro | `tests/phase_p1/test_no_pii.py::test_outputs_have_no_cpf` |
+| `TS-P1-01` | `suggested` | `contract_and_pii` | Notebook com coluna cpf na origem | scan_pii_outputs.py varre outputs e células | Nenhum CPF em texto claro | `tests/specs/SPEC-2026-902/phase_p1/test_no_pii.py::test_outputs_have_no_cpf` |
 | `TS-P1-02` | `suggested` | `adversarial_edge` | Notebook com %%sql, %matplotlib e !echo | check_leakage.py analisa o .ipynb | Sem SyntaxError e com vazamento real reportado | — |
 
 ---

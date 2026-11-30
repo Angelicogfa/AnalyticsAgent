@@ -138,7 +138,7 @@
           "given": "Dois carregamentos do mesmo dt_ref",
           "when": "A Silver é reprocessada",
           "then": "Nenhuma chave order_id duplicada",
-          "mapped_test_file": "tests/phase_p1/test_orders_silver.py::test_no_duplicate_keys"
+          "mapped_test_file": "tests/specs/SPEC-2026-901/phase_p1/test_orders_silver.py::test_no_duplicate_keys"
         }
       ],
       "validation_flow": {

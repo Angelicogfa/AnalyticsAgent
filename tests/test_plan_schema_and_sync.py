@@ -70,9 +70,9 @@ def test_scenarios_are_strictly_optional(validator) -> None:
     assert validator.validate(plan, REPO_ROOT)[0] == []
     plan["phases"][0]["test_scenarios"][0]["status"] = "accepted"
     assert any("[R6]" in e for e in validator.validate(plan, REPO_ROOT)[0])
-    plan["phases"][0]["test_scenarios"][0]["mapped_test_file"] = "tests/phase_p2/test_x.py::test_a"
-    assert any("tests/phase_p1/" in e for e in validator.validate(plan, REPO_ROOT)[0])
-    plan["phases"][0]["test_scenarios"][0]["mapped_test_file"] = "tests/phase_p1/test_x.py::test_a"
+    plan["phases"][0]["test_scenarios"][0]["mapped_test_file"] = "tests/specs/SPEC-2026-101/phase_p2/test_x.py::test_a"
+    assert any("tests/specs/SPEC-2026-101/phase_p1/" in e for e in validator.validate(plan, REPO_ROOT)[0])
+    plan["phases"][0]["test_scenarios"][0]["mapped_test_file"] = "tests/specs/SPEC-2026-101/phase_p1/test_x.py::test_a"
     assert validator.validate(plan, REPO_ROOT)[0] == []
 
 
@@ -124,7 +124,7 @@ def test_sync_check_detects_divergence_and_sync_from_spec_updates_plan(workspace
     time.sleep(0.01)
     text = spec_path.read_text(encoding="utf-8")
     row = next(ln for ln in text.splitlines() if ln.startswith("| `TS-P1-01`"))
-    new_row = row.replace("`suggested`", "`accepted`").replace("| — |", "| `tests/phase_p1/test_keys.py::test_unique` |")
+    new_row = row.replace("`suggested`", "`accepted`").replace("| — |", "| `tests/specs/SPEC-2026-101/phase_p1/test_keys.py::test_unique` |")
     spec_path.write_text(text.replace(row, new_row), encoding="utf-8")
     os.utime(spec_path, (time.time() + 5, time.time() + 5))
 
@@ -135,7 +135,7 @@ def test_sync_check_detects_divergence_and_sync_from_spec_updates_plan(workspace
     assert res.returncode == 0, res.stderr
     assert json.loads(res.stdout)["direction"] == "from-spec"
     sc = json.loads(plan_path.read_text(encoding="utf-8"))["phases"][0]["test_scenarios"][0]
-    assert sc["status"] == "accepted" and sc["mapped_test_file"] == "tests/phase_p1/test_keys.py::test_unique"
+    assert sc["status"] == "accepted" and sc["mapped_test_file"] == "tests/specs/SPEC-2026-101/phase_p1/test_keys.py::test_unique"
     assert subprocess.run([*cli, "--check"], capture_output=True, text=True).returncode == 0
 
 

@@ -129,7 +129,7 @@ N/A — Demanda sem escopo DS/Analytics
 
 | ID | Status (`suggested` / `accepted` / `dismissed`) | Categoria (`type`) | Dado (*Given*) | Quando (*When*) | Então (*Then*) | Arquivo de Teste (`mapped_test_file`, se `accepted`) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `TS-P1-01` | `accepted` | `data_invariant` | Dois carregamentos do mesmo dt_ref | A Silver é reprocessada | Nenhuma chave order_id duplicada | `tests/phase_p1/test_orders_silver.py::test_no_duplicate_keys` |
+| `TS-P1-01` | `accepted` | `data_invariant` | Dois carregamentos do mesmo dt_ref | A Silver é reprocessada | Nenhuma chave order_id duplicada | `tests/specs/SPEC-2026-901/phase_p1/test_orders_silver.py::test_no_duplicate_keys` |
 
 ---
 

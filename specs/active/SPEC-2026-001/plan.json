@@ -161,7 +161,7 @@
           "given": "Contrato gold_churn_features publicado",
           "when": "validate_odcs.py --check-pii é executado",
           "then": "Nenhuma coluna pessoal classificada como public/internal",
-          "mapped_test_file": "tests/phase_p1/test_churn_contracts.py::test_no_pii_exposed"
+          "mapped_test_file": "tests/specs/SPEC-2026-001/phase_p1/test_churn_contracts.py::test_no_pii_exposed"
         },
         {
           "id": "TS-P1-02",

@@ -10,6 +10,13 @@ Estados da fase: PHASE_PENDING -> [PHASE_TEST_SCAFFOLD] -> PHASE_EXECUTING -> PH
                  -> [WAITING_HUMAN_APPROVAL] -> PHASE_COMPLETED      (falhas > max_phase_retries -> CIRCUIT_BREAKER_TRIGGERED)
 Encerramento:    FINAL_INTEGRITY_CHECK determinístico (LLM `governance-critic` apenas em modo exceção).
 
+Invariantes (revisão sistêmica):
+  * `status` é exclusivo da FSM: divergência entre state.json e plan.json bloqueia lock e execução.
+  * O veredito do critic vale só para o plano revisado (fingerprint); qualquer edição posterior exige nova revisão.
+  * Gate efetivo: `stepped` pausa para aprovação humana ao fim de toda fase (exceto fast-track); `auto` usa o gate_mode.
+  * Testes de cenários accepted vivem em `tests/specs/<SPEC-ID>/phase_<pid>/` (isolados por SPEC, trava SHA-256).
+  * Comandos internos (pytest dos cenários, scanner de PII) não dependem da allowlist do plano.
+
 Comandos: init | clarify | validate-plan | accept-scenarios | dismiss-scenarios | submit | review | approve |
           next | status | revise | abort
 """
@@ -83,6 +90,7 @@ class Ctx:
         self.spec_md = self.dir / "SPEC.md"
         self.plan_path = self.dir / "plan.json"
         self.state_path = self.dir / "state.json"
+        self.budget_path = self.dir / "budget.json"
         self.config = validate_plan.load_config(root)
 
     # -- IO ------------------------------------------------------------------
@@ -115,6 +123,10 @@ class Ctx:
         if self.spec_md.exists():
             spec_cli.sync_from_plan(self.spec_md, self.plan_path)
 
+    def reset_budget(self) -> None:
+        """Novo Spec Lock = novo orçamento de tool calls do modo auto (contador mantido pelo telemetry_logger)."""
+        spec_cli.write_json(self.budget_path, {"tool_calls": 0, "reset_at": now()})
+
     def require_in_sync(self) -> None:
         """Nunca sobrescreve edições humanas não sincronizadas do SPEC.md."""
         if self.spec_md.exists():
@@ -129,11 +141,14 @@ class Ctx:
         """Atualiza status no state/plan e somente a linha `status:` do frontmatter do SPEC.md."""
         state["spec_status"] = status
         plan["status"] = status
+        in_sync = self.spec_md.exists() and not spec_cli.check(self.spec_md, self.plan_path)
         self.save_plan(plan)
         if self.spec_md.exists():
             text = self.spec_md.read_text(encoding="utf-8")
             text = re.sub(r"(?m)^(status:\s*)([A-Z_]+)", lambda m: m.group(1) + status, text, count=1)
             self.spec_md.write_text(text, encoding="utf-8")
+            if in_sync:  # só registra o par como sincronizado se ele já estava sincronizado
+                spec_cli.record_sync(self.spec_md, self.plan_path)
 
     # -- Telemetria ------------------------------------------------------------
     def event(self, state: dict, name: str, **detail) -> None:
@@ -169,48 +184,81 @@ def phase_by_id(plan: dict, pid: str) -> dict:
     raise FsmError(f"Fase {pid} inexistente no plano.")
 
 
-def tests_dir(pid: str) -> str:
-    return f"tests/phase_{pid.lower()}"
+def tests_dir(spec_id: str, pid: str) -> str:
+    return validate_plan.phase_tests_dir(spec_id, pid)
+
+
+def default_mapped_test(spec_id: str, pid: str, scenario_id: str) -> str:
+    slug = scenario_id.lower().replace("-", "_")
+    return f"{tests_dir(spec_id, pid)}/test_{slug}.py::test_{slug}"
 
 
 def accepted(phase: dict) -> list[dict]:
     return [s for s in phase.get("test_scenarios", []) if s.get("status") == "accepted"]
 
 
-def run_cmd(ctx: Ctx, cmd: str) -> tuple[int, str]:
-    """Executa comando do plano com shell=False, allowlist de prefixos e avaliação do security_gate (ADJ-11)."""
-    prefixes = ctx.config.get("execution", {}).get("allowed_check_prefixes", [])
-    if not validate_plan.command_prefix_ok(cmd, prefixes):
-        return 126, f"comando fora da allowlist: {cmd}"
+def _execute(ctx: Ctx, argv: list[str], extra_env: dict | None = None) -> tuple[int, str]:
+    timeout = int(ctx.config.get("execution", {}).get("command_timeout_seconds", 900))
+    env = {**os.environ, **(extra_env or {})}
+    try:
+        proc = subprocess.run(argv, cwd=ctx.root, capture_output=True, text=True, timeout=timeout, check=False,
+                              env=env)
+    except FileNotFoundError as exc:
+        return 127, str(exc)
+    except subprocess.TimeoutExpired:
+        return 124, f"timeout ({timeout}s): {shlex.join(argv)}"
+    return proc.returncode, (proc.stdout + proc.stderr)[-1500:]
+
+
+def _gate_check(ctx: Ctx, cmd: str) -> str | None:
     gate = _hooks_module("security_gate")
     if gate:
         decision, rule_id, reason = gate.evaluate_command(cmd, gate.load_policy(ctx.root))
         if decision != "allow":
-            return 126, f"bloqueado pelo security_gate [{rule_id}]: {reason}"
+            return f"bloqueado pelo security_gate [{rule_id}]: {reason}"
+    return None
+
+
+def run_cmd(ctx: Ctx, cmd: str) -> tuple[int, str]:
+    """Comando vindo do PLANO: shell=False, allowlist de prefixos e avaliação do security_gate (ADJ-11)."""
+    prefixes = ctx.config.get("execution", {}).get("allowed_check_prefixes", [])
+    if not validate_plan.command_prefix_ok(cmd, prefixes):
+        return 126, f"comando fora da allowlist: {cmd}"
+    blocked = _gate_check(ctx, cmd)
+    if blocked:
+        return 126, blocked
     argv = shlex.split(cmd)
     if argv[0] in {"python", "python3"}:
         argv[0] = sys.executable
     elif argv[0] == "pytest":
         argv = [sys.executable, "-m", "pytest", *argv[1:]]
-    timeout = int(ctx.config.get("execution", {}).get("command_timeout_seconds", 900))
-    try:
-        proc = subprocess.run(argv, cwd=ctx.root, capture_output=True, text=True, timeout=timeout, check=False)
-    except FileNotFoundError as exc:
-        return 127, str(exc)
-    except subprocess.TimeoutExpired:
-        return 124, f"timeout ({timeout}s): {cmd}"
-    tail = (proc.stdout + proc.stderr)[-1500:]
-    return proc.returncode, tail
+    return _execute(ctx, argv)
+
+
+def run_internal(ctx: Ctx, argv: list[str], extra_env: dict | None = None) -> tuple[int, str]:
+    """Comando INTERNO da FSM (argv fixo, sem interpolação do plano): independe da allowlist do plano,
+    mas continua sujeito ao security_gate."""
+    blocked = _gate_check(ctx, shlex.join(argv))
+    if blocked:
+        return 126, blocked
+    return _execute(ctx, argv, extra_env)
+
+
+def run_phase_tests(ctx: Ctx, rel_dir: str) -> tuple[int, str]:
+    return run_internal(
+        ctx,
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--import-mode=importlib", rel_dir],
+        {"ANALYTICS_FSM_PHASE_RUN": "1"},
+    )
 
 
 # ---------------------------------------------------------------------------
 # init / clarify / cenários / submit / review / approve
 # ---------------------------------------------------------------------------
-def find_template(root: Path, methodology: str) -> Path:
-    for base in (root / ".agents" / "methodologies", SCRIPT_DIR.parent / "methodologies"):
-        cand = base / methodology / "spec-template.md"
-        if cand.exists():
-            return cand
+def find_template(root: Path, methodology: str, config: dict | None = None) -> Path:
+    mp = validate_plan.methodology_path(root, methodology, config)
+    if mp and (mp.parent / "spec-template.md").exists():
+        return mp.parent / "spec-template.md"
     raise FsmError(f"spec-template.md não encontrado para a metodologia '{methodology}'.")
 
 
@@ -280,7 +328,6 @@ def initial_state(plan: dict) -> dict:
         "current_phase": None,
         "phases": {},
         "final": {},
-        "tool_calls": 0,
         "created_at": now(),
     }
 
@@ -302,7 +349,7 @@ def cmd_init(ctx: Ctx, args: argparse.Namespace) -> dict:
         args.lgpd = True  # padrão organizacional obrigatório
     if args.lgpd and args.ceremony == "fast-track":
         args.ceremony = "standard"  # trava determinística de triagem
-    mp = validate_plan.methodology_path(ctx.root, args.methodology)
+    mp = validate_plan.methodology_path(ctx.root, args.methodology, cfg)
     if not mp:
         raise FsmError(f"Metodologia desconhecida: {args.methodology}")
     domains = json.loads(mp.read_text(encoding="utf-8"))["domains"]
@@ -312,7 +359,7 @@ def cmd_init(ctx: Ctx, args: argparse.Namespace) -> dict:
     plan = skeleton_plan(args, cfg, domains)
     ctx.save_plan(plan)
 
-    tpl = find_template(ctx.root, args.methodology).read_text(encoding="utf-8")
+    tpl = find_template(ctx.root, args.methodology, cfg).read_text(encoding="utf-8")
     tpl = (tpl.replace("<SPEC-ID>", args.spec_id).replace("SPEC-YYYY-NNN", args.spec_id)
               .replace("<Título da Demanda>", args.title).replace('"<responsável humano>"', f'"{args.owner}"')
               .replace('created_at: "YYYY-MM-DD"', f'created_at: "{dt.date.today().isoformat()}"'))
@@ -329,6 +376,10 @@ def cmd_init(ctx: Ctx, args: argparse.Namespace) -> dict:
 def cmd_clarify(ctx: Ctx, args: argparse.Namespace) -> dict:
     state, plan = ctx.state(), ctx.plan()
     intake = ctx.config.get("intake", {})
+    if state["spec_status"] != "DRAFT":
+        raise FsmError(f"Clarification Gate só existe em DRAFT (atual {state['spec_status']}).")
+    if not intake.get("clarification_gate_enabled", True):
+        raise FsmError("Clarification Gate desabilitado em intake.clarification_gate_enabled.")
     if args.resolve:
         if state["intake_state"] != "WAITING_CLARIFICATION":
             raise FsmError("Nenhuma rodada de esclarecimento aberta.")
@@ -365,8 +416,7 @@ def cmd_set_scenarios(ctx: Ctx, args: argparse.Namespace, status: str) -> dict:
             if sc["id"] in ids:
                 sc["status"] = status
                 if status == "accepted" and not sc.get("mapped_test_file"):
-                    slug = sc["id"].lower().replace("-", "_")
-                    sc["mapped_test_file"] = f"{tests_dir(ph['phase_id'])}/test_{slug}.py::test_{slug}"
+                    sc["mapped_test_file"] = default_mapped_test(plan["spec_id"], ph["phase_id"], sc["id"])
                 found.add(sc["id"])
     missing = ids - found
     if missing:
@@ -375,13 +425,41 @@ def cmd_set_scenarios(ctx: Ctx, args: argparse.Namespace, status: str) -> dict:
     ctx.sync_spec_from_plan()
     ctx.event(state, f"SCENARIOS_{status.upper()}", ids=sorted(found))
     ctx.save_state(state)
-    return {"message": f"{len(found)} cenário(s) -> {status}; SPEC.md sincronizado."}
+    msg = f"{len(found)} cenário(s) -> {status}; SPEC.md sincronizado."
+    if state["spec_status"] == "IN_REVIEW" and state["plan_review"].get("verdict") == "APPROVED":
+        msg += " O plano mudou após o veredito: nova revisão do governance-critic será exigida no lock."
+    return {"message": msg}
 
 
-def precheck_lock(ctx: Ctx, plan: dict) -> list[str]:
+def status_mismatch(state: dict, plan: dict) -> str | None:
+    if plan.get("status") != state.get("spec_status"):
+        return (f"[STATUS] plan.json={plan.get('status')!r} diverge da FSM ({state.get('spec_status')!r}); "
+                "status é exclusivo da FSM")
+    return None
+
+
+def grounding_errors(ctx: Ctx, plan: dict) -> list[str]:
+    g = ctx.config.get("grounding", {})
+    if plan.get("ceremony") != "standard" or not g.get("required_in_standard", True):
+        return []
+    art = ctx.dir / g.get("artifact", "research_notes.md")
+    if not art.exists() or art.stat().st_size < int(g.get("min_bytes", 200)):
+        return [f"[GROUNDING] ceremony standard exige {art.name} do knowledge-researcher (>= {g.get('min_bytes', 200)} bytes)"]
+    return []
+
+
+def precheck_lock(ctx: Ctx, plan: dict, state: dict | None = None) -> list[str]:
     errors, _ = validate_plan.validate(plan, ctx.root, ctx.config)
-    divergences = spec_cli.check(ctx.spec_md, ctx.plan_path) if ctx.spec_md.exists() else ["SPEC.md ausente"]
-    return errors + [f"[SSOT] {d}" for d in divergences]
+    if ctx.spec_md.exists():
+        divergences = spec_cli.check(ctx.spec_md, ctx.plan_path)
+        content = spec_cli.validate_spec_content(ctx.spec_md.read_text(encoding="utf-8"), plan, ctx.config)
+    else:
+        divergences, content = ["SPEC.md ausente"], []
+    extra = grounding_errors(ctx, plan)
+    if state is not None:
+        mismatch = status_mismatch(state, plan)
+        extra += [mismatch] if mismatch else []
+    return errors + [f"[SSOT] {d}" for d in divergences] + content + extra
 
 
 def cmd_validate(ctx: Ctx, args: argparse.Namespace) -> dict:
@@ -397,9 +475,12 @@ def cmd_submit(ctx: Ctx, args: argparse.Namespace) -> dict:
         raise FsmError("Clarification Gate aberto: resolva com `clarify --resolve`.")
     if state["plan_review"].get("escalated") and not args.human_override:
         raise FsmError("Circuit breaker de revisão acionado: exige `--human-override` explícito.")
-    problems = precheck_lock(ctx, plan)
+    problems = precheck_lock(ctx, plan, state)
     if problems:
         return {"message": "Pré-checks falharam; SPEC permanece DRAFT.", "errors": problems, "_exit": 1}
+    if _promote_all_if_auto(ctx, plan):  # antes da revisão: o critic avalia os cenários promovidos
+        ctx.save_plan(plan)
+        ctx.sync_spec_from_plan()
     ctx.set_status(state, plan, "IN_REVIEW")
     ctx.event(state, "SUBMITTED_FOR_REVIEW")
     ctx.save_state(state)
@@ -412,7 +493,7 @@ def cmd_submit(ctx: Ctx, args: argparse.Namespace) -> dict:
 
 def _check_report(ctx: Ctx, report: str) -> None:
     if not report:
-        return
+        raise FsmError("Todo veredito exige --report com o parecer do governance-critic em reviews/.")
     path = (ctx.root / report).resolve()
     reviews = (ctx.dir / "reviews").resolve()
     if reviews not in path.parents or not path.exists():
@@ -428,10 +509,13 @@ def cmd_review(ctx: Ctx, args: argparse.Namespace) -> dict:
         if state["final"].get("state") != FINAL_AUDIT:
             raise FsmError("Nenhuma auditoria final pendente.")
         state["final"]["llm_verdict"] = verdict
+        state["final"]["report"] = args.report
         ctx.event(state, "FINAL_AUDIT_VERDICT", verdict=verdict)
         if verdict == "APPROVED":
             state["final"]["state"] = "PASSED"
             ctx.set_status(state, plan, "COMPLETED")
+        else:
+            state["final"]["state"] = "REJECTED"
         ctx.save_state(state)
         return {"message": f"Auditoria final: {verdict}"}
     if args.phase:
@@ -448,7 +532,8 @@ def cmd_review(ctx: Ctx, args: argparse.Namespace) -> dict:
     if state["spec_status"] != "IN_REVIEW":
         raise FsmError("Revisão do plano exige status IN_REVIEW.")
     state["plan_review"]["verdict"] = verdict
-    state["plan_review"]["report"] = args.report or None
+    state["plan_review"]["report"] = args.report
+    state["plan_review"]["fingerprint"] = plan_fingerprint(plan)  # veredito vale só para ESTE plano
     if verdict == "REJECTED":
         state["plan_review"]["cycles"] += 1
         if state["plan_review"]["cycles"] >= max_cycles:
@@ -462,17 +547,19 @@ def cmd_review(ctx: Ctx, args: argparse.Namespace) -> dict:
     return {"message": msg}
 
 
-def _promote_all_if_auto(ctx: Ctx, plan: dict) -> None:
+def _promote_all_if_auto(ctx: Ctx, plan: dict) -> bool:
     policy = ctx.config.get("testing", {}).get("auto_mode_suggestion_policy", "skip")
     if plan["execution_mode"] != "auto" or policy != "promote_all":
-        return
+        return False
+    changed = False
     for ph in plan["phases"]:
         for sc in ph.get("test_scenarios", []):
             if sc["status"] == "suggested":
                 sc["status"] = "accepted"
+                changed = True
                 if not sc.get("mapped_test_file"):
-                    slug = sc["id"].lower().replace("-", "_")
-                    sc["mapped_test_file"] = f"{tests_dir(ph['phase_id'])}/test_{slug}.py::test_{slug}"
+                    sc["mapped_test_file"] = default_mapped_test(plan["spec_id"], ph["phase_id"], sc["id"])
+    return changed
 
 
 def cmd_approve(ctx: Ctx, args: argparse.Namespace) -> dict:
@@ -491,12 +578,15 @@ def cmd_approve(ctx: Ctx, args: argparse.Namespace) -> dict:
     if plan["ceremony"] == "standard":
         if state["spec_status"] != "IN_REVIEW" or state["plan_review"].get("verdict") != "APPROVED":
             raise FsmError("Ceremony standard exige `submit` e veredito APPROVED do governance-critic.")
-    problems = precheck_lock(ctx, plan)
+        if state["plan_review"].get("fingerprint") != plan_fingerprint(plan):
+            raise FsmError("O plano mudou depois do veredito do governance-critic: nova revisão é obrigatória "
+                           "(`review --verdict ... --report ...`).")
+    problems = precheck_lock(ctx, plan, state)
     if problems:
         return {"message": "Spec Lock bloqueado.", "errors": problems, "_exit": 1}
-    _promote_all_if_auto(ctx, plan)
-    ctx.save_plan(plan)
-    ctx.sync_spec_from_plan()
+    if plan["ceremony"] == "fast-track" and _promote_all_if_auto(ctx, plan):
+        ctx.save_plan(plan)
+        ctx.sync_spec_from_plan()
     state["plan_fingerprint"] = plan_fingerprint(plan)
     for ph in plan["phases"]:
         if state["phases"].get(ph["phase_id"], {}).get("state") == P_COMPLETED:
@@ -505,6 +595,8 @@ def cmd_approve(ctx: Ctx, args: argparse.Namespace) -> dict:
             "state": P_PENDING, "failures": 0, "tasks": {t["id"]: "PENDING" for t in ph["tasks"]},
             "test_hashes": {}, "review_verdict": None, "last_failure": None,
         }
+    state["final"] = {}
+    ctx.reset_budget()
     ctx.set_status(state, plan, "LOCKED")
     ctx.event(state, "SPEC_LOCKED", fingerprint=state["plan_fingerprint"])
     ctx.save_state(state)
@@ -515,16 +607,25 @@ def cmd_revise(ctx: Ctx, args: argparse.Namespace) -> dict:
     state, plan = ctx.state(), ctx.plan()
     if state["spec_status"] in {"DRAFT", "COMPLETED", "ABORTED"}:
         raise FsmError(f"revise não se aplica ao status {state['spec_status']}.")
+    reopen = {p.strip() for p in (args.reopen or "").split(",") if p.strip()}
+    unknown = reopen - set(state["phases"])
+    if unknown:
+        raise FsmError(f"Fases inexistentes para reabrir: {sorted(unknown)}")
     for pid, ph in state["phases"].items():
-        if ph["state"] != P_COMPLETED:
-            state["phases"][pid] = {**ph, "state": P_PENDING, "failures": 0, "test_hashes": {}, "review_verdict": None}
+        if ph["state"] != P_COMPLETED or pid in reopen:
+            tasks = {tid: "PENDING" for tid in ph.get("tasks", {})}
+            state["phases"][pid] = {**ph, "state": P_PENDING, "failures": 0, "test_hashes": {},
+                                    "review_verdict": None, "tasks": tasks}
+    state["final"] = {}
+    state["current_phase"] = None
     state["plan_review"] = {"verdict": None, "cycles": state["plan_review"]["cycles"],
                             "escalated": state["plan_review"].get("escalated", False)}
     state["plan_fingerprint"] = None
     ctx.set_status(state, plan, "DRAFT")
-    ctx.event(state, "SPEC_REVISED", reason=args.reason or "")
+    ctx.event(state, "SPEC_REVISED", reason=args.reason or "", reopened=sorted(reopen))
     ctx.save_state(state)
-    return {"message": "SPEC de volta a DRAFT (fases concluídas preservadas)."}
+    kept = sorted(pid for pid, ph in state["phases"].items() if ph["state"] == P_COMPLETED)
+    return {"message": f"SPEC de volta a DRAFT; fases concluídas preservadas: {kept}; reabertas: {sorted(reopen)}."}
 
 
 def cmd_abort(ctx: Ctx, args: argparse.Namespace) -> dict:
@@ -567,10 +668,11 @@ def _verify_hashes(ctx: Ctx, ph_state: dict, pid: str) -> str | None:
     expected = ph_state.get("test_hashes") or {}
     if not expected:
         return None
-    actual = hash_dir(ctx.root, tests_dir(pid))
+    rel = tests_dir(ctx.spec_id, pid)
+    actual = hash_dir(ctx.root, rel)
     if actual != expected:
         changed = sorted(set(actual.items()) ^ set(expected.items()))
-        return f"testes de {tests_dir(pid)} alterados após o scaffold: {[c[0] for c in changed]}"
+        return f"testes de {rel} alterados após o scaffold: {sorted({c[0] for c in changed})}"
     return None
 
 
@@ -585,8 +687,9 @@ def _phase_checks(ctx: Ctx, state: dict, plan: dict, pid: str) -> tuple[str, str
         rc, out = run_cmd(ctx, cmd)
         if rc != 0:
             return f"base_check:{cmd}", out
-    if accepted(phase) and (ctx.root / tests_dir(pid)).exists():
-        rc, out = run_cmd(ctx, f"pytest -q -p no:cacheprovider {tests_dir(pid)}")
+    rel = tests_dir(ctx.spec_id, pid)
+    if accepted(phase) and (ctx.root / rel).exists():
+        rc, out = run_phase_tests(ctx, rel)
         if rc != 0:
             return "accepted_scenarios", out
     return None
@@ -643,7 +746,7 @@ def _final_integrity(ctx: Ctx, state: dict, plan: dict) -> dict:
         ) if p.exists()), None)
         targets = [t for t in (f"outputs/{ctx.spec_id}", f"notebooks/{ctx.spec_id}") if (ctx.root / t).exists()]
         if scanner and targets:
-            rc, out = run_cmd(ctx, "python " + shlex.join([str(scanner), *targets]))
+            rc, out = run_internal(ctx, [sys.executable, str(scanner), *targets])
             if rc != 0:
                 problems.append(f"PII detectada em saídas: {out[-400:]}")
     exec_cfg = ctx.config.get("execution", {})
@@ -671,6 +774,9 @@ def step(ctx: Ctx, state: dict, plan: dict) -> dict | None:
         return {"owner": "orchestrator-architect", "kind": "lock_required", "detail": "Use submit/review/approve."}
     if status in {"COMPLETED", "ABORTED"}:
         return {"owner": "none", "kind": "terminal", "detail": status}
+    mismatch = status_mismatch(state, plan)
+    if mismatch:
+        return {"owner": "human", "kind": "status_tampered", "detail": mismatch}
     if state.get("plan_fingerprint") and plan_fingerprint(plan) != state["plan_fingerprint"]:
         return {"owner": "human", "kind": "plan_tampered",
                 "detail": "plan.json alterado após o Spec Lock; use `revise` para replanejar."}
@@ -687,6 +793,10 @@ def step(ctx: Ctx, state: dict, plan: dict) -> dict | None:
     pid = state.get("current_phase")
     if pid is None:
         final = state.get("final", {})
+        if final.get("state") == "REJECTED":
+            return {"owner": "human", "kind": "final_audit_rejected",
+                    "detail": f"Auditoria final REJECTED ({final.get('report')}): `revise --spec-id {ctx.spec_id} "
+                              "--reopen <fases>` e novo Spec Lock."}
         if final.get("state") == FINAL_AUDIT:
             return {"owner": "governance-critic", "kind": "final_audit",
                     "detail": f"Auditoria final em modo exceção: `review --spec-id {ctx.spec_id} --final --verdict ...`"}
@@ -720,9 +830,10 @@ def step(ctx: Ctx, state: dict, plan: dict) -> dict | None:
     if cur == P_SCAFFOLD:
         missing = _scaffold_missing(ctx, phase)
         if missing:
-            return {"owner": "governance-critic", "kind": "scaffold_tests", "skill": "bdd-test-scaffolding",
-                    "detail": {"phase": pid, "missing": missing, "dir": tests_dir(pid)}}
-        ph_state["test_hashes"] = hash_dir(ctx.root, tests_dir(pid))
+            owner = ctx.config.get("testing", {}).get("test_scaffold_owner", "governance-critic")
+            return {"owner": owner, "kind": "scaffold_tests", "skill": "bdd-test-scaffolding",
+                    "detail": {"phase": pid, "missing": missing, "dir": tests_dir(ctx.spec_id, pid)}}
+        ph_state["test_hashes"] = hash_dir(ctx.root, tests_dir(ctx.spec_id, pid))
         ph_state["state"] = P_EXECUTING
         ctx.event(state, "TESTS_FROZEN", phase=pid, files=len(ph_state["test_hashes"]))
         return None
@@ -768,7 +879,7 @@ def step(ctx: Ctx, state: dict, plan: dict) -> dict | None:
         if phase["validation_flow"]["require_critic_review"] and ph_state.get("review_verdict") != "APPROVED":
             return {"owner": "governance-critic", "kind": "phase_review",
                     "detail": f"Gerar reviews/phase_{pid}_report.md e `review --spec-id {ctx.spec_id} --phase {pid} --verdict ...`"}
-        if phase["gate_mode"] == "human_checkpoint":
+        if validate_plan.effective_gate(plan, phase) == "human_checkpoint":
             ph_state["state"] = P_WAITING
             ctx.event(state, "WAITING_HUMAN_APPROVAL", phase=pid)
             return None
@@ -791,7 +902,8 @@ def cmd_next(ctx: Ctx, args: argparse.Namespace) -> dict:
         if action is not None:
             break
     exit_code = 1 if action and action.get("kind") in {"phase_failed", "circuit_breaker", "plan_tampered",
-                                                         "final_integrity_failed"} else 0
+                                                         "status_tampered", "final_integrity_failed",
+                                                         "final_audit_rejected"} else 0
     return {"action_required": action, "_exit": exit_code}
 
 
@@ -854,7 +966,9 @@ def build_parser() -> argparse.ArgumentParser:
     add("approve")
     add("next").add_argument("--max-steps", type=int, default=50)
     add("status")
-    add("revise").add_argument("--reason", default="")
+    p = add("revise", help="Volta a DRAFT para replanejar (ato humano); --reopen reabre fases concluídas")
+    p.add_argument("--reason", default="")
+    p.add_argument("--reopen", default="", help="Fases concluídas a reabrir, ex.: P2,P3")
     add("abort").add_argument("--reason", default="")
     return parser
 

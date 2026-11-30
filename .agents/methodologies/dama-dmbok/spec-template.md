@@ -160,14 +160,14 @@ created_at: "YYYY-MM-DD"
 > **Como funciona (Opcionalidade Estrita + SSOT + Independência Adversarial):**
 > - Os cenários abaixo são **sugestões geradas durante o desenho da SPEC** (`status: suggested`) e **não bloqueiam** a proposta nem a execução se descartados ou ignorados.
 > - Para ativar um cenário, altere `status` para **`accepted`** nesta tabela e rode `python .agents/workflows/spec_cli.py sync --spec-id <SPEC-ID> --from-spec` (ou use `data_task_orchestrator.py accept-scenarios --spec-id <SPEC-ID> --ids TS-P1-01`).
-> - Apenas cenários **`accepted`** são materializados pelo **`governance-critic`** em `tests/phase_p1/` (mantendo independência em relação aos agentes executores) e travados via SHA-256 em `state.json`.
+> - Apenas cenários **`accepted`** são materializados pelo **`governance-critic`** em `tests/specs/<SPEC-ID>/phase_p1/` (mantendo independência em relação aos agentes executores) e travados via SHA-256 em `state.json`.
 > - No modo `auto`, sugestões não aceitas são ignoradas por padrão (`auto_mode_suggestion_policy: "skip"`).
 > - *Categorias válidas:* `contract_and_pii` | `data_invariant` | `statistical_oot` | `semantic_reconciliation` | `adversarial_edge`.
 
 | ID | Status (`suggested` / `accepted` / `dismissed`) | Categoria (`type`) | Dado (*Given*) | Quando (*When*) | Então (*Then*) | Arquivo de Teste (`mapped_test_file`, se `accepted`) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `TS-P1-01` | `suggested` | `<categoria>` | `<Estado inicial ou massa de dados>` | `<Ação executada pelo pipeline/notebook>` | `<Resultado mensurável esperado>` | `tests/phase_p1/test_<slug>.py::test_<caso_1>` |
-| `TS-P1-02` | `suggested` | `adversarial_edge` | `<Caso limite: nulos, tabela vazia ou drift>` | `<Execução do artefato>` | `<Tratamento seguro sem falha silenciosa>` | `tests/phase_p1/test_<slug>.py::test_<caso_2>` |
+| `TS-P1-01` | `suggested` | `<categoria>` | `<Estado inicial ou massa de dados>` | `<Ação executada pelo pipeline/notebook>` | `<Resultado mensurável esperado>` | `tests/specs/<SPEC-ID>/phase_p1/test_<slug>.py::test_<caso_1>` |
+| `TS-P1-02` | `suggested` | `adversarial_edge` | `<Caso limite: nulos, tabela vazia ou drift>` | `<Execução do artefato>` | `<Tratamento seguro sem falha silenciosa>` | `tests/specs/<SPEC-ID>/phase_p1/test_<slug>.py::test_<caso_2>` |
 
 ---
 
@@ -194,7 +194,7 @@ created_at: "YYYY-MM-DD"
 
 | ID | Status (`suggested` / `accepted` / `dismissed`) | Categoria (`type`) | Dado (*Given*) | Quando (*When*) | Então (*Then*) | Arquivo de Teste (`mapped_test_file`, se `accepted`) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `TS-P2-01` | `suggested` | `<categoria>` | `<Estado inicial>` | `<Ação>` | `<Resultado esperado>` | `tests/phase_p2/test_<slug>.py::test_<caso_1>` |
+| `TS-P2-01` | `suggested` | `<categoria>` | `<Estado inicial>` | `<Ação>` | `<Resultado esperado>` | `tests/specs/<SPEC-ID>/phase_p2/test_<slug>.py::test_<caso_1>` |
 
 ---
 
@@ -245,7 +245,7 @@ created_at: "YYYY-MM-DD"
   - [ ] Domínios `APPLICABLE` em `methodology_coverage` possuem cobertura real em `phases[]`.
   - [ ] Sub-DAGs das fases são acíclicos, sem conflito de escrita paralela e com `base_checks` verificáveis.
   - [ ] Formato de entregáveis DS/Analytics (`.ipynb` padrão ou `.py` escolhido) coerente com `artifacts_out` e validadores.
-  - [ ] Cenários com `status: accepted` possuem critérios objetivos e `mapped_test_file` válido (serão materializados pelo `governance-critic` em `tests/phase_*/`).
+  - [ ] Cenários com `status: accepted` possuem critérios objetivos e `mapped_test_file` válido (serão materializados pelo `governance-critic` em `tests/specs/*/phase_*/`).
   - [ ] *(Condicional `lgpd: true`)* Checklist LGPD, `--check-pii` e salvaguarda `auto` + `lgpd` conformes.
 - **Alertas consultivos não bloqueantes:** `<Ex.: Aviso informativo caso fase com lgpd: true ou escrita Gold tenha 0 cenários accepted — não bloqueia aprovação>`
 - **Observações / Motivo de rejeição (se aplicável):** `<Texto>`

@@ -176,6 +176,14 @@ def assemble_plugin(
     schema_src = source_root / "specs" / "schemas"
     if schema_src.exists():
         shutil.copytree(schema_src, target_dir / "schemas")
+    # Filtro de coleta dos testes de cenários por SPEC (tests/specs/conftest.py) para workspaces externos
+    specs_tests_src = source_root / "tests" / "specs"
+    if specs_tests_src.exists():
+        dst = target_dir / "templates" / "tests_specs"
+        dst.mkdir(parents=True, exist_ok=True)
+        for name in ("conftest.py", "README.md"):
+            if (specs_tests_src / name).exists():
+                shutil.copy2(specs_tests_src / name, dst / name)
     # Templates de referência (para init-workspace sem precisar do repo original)
     for tpl_rel in ("specs/templates", "contracts/templates", "knowledge/templates"):
         src_tpl = source_root / tpl_rel
@@ -342,6 +350,17 @@ def cmd_init_workspace(args: argparse.Namespace) -> int:
         if src_t.exists() and not dst_t.exists():
             shutil.copytree(src_t, dst_t)
             copied_templates += 1
+
+    # tests/specs/conftest.py: no pytest geral só entram testes de cenários de fases concluídas
+    tests_specs_src = plugin_dir / "templates" / "tests_specs"
+    if not tests_specs_src.exists() and detect_local_repo_root():
+        tests_specs_src = detect_local_repo_root() / "tests" / "specs"
+    if tests_specs_src.exists():
+        (ws / "tests" / "specs").mkdir(parents=True, exist_ok=True)
+        for name in ("conftest.py", "README.md"):
+            src_f, dst_f = tests_specs_src / name, ws / "tests" / "specs" / name
+            if src_f.exists() and not dst_f.exists():
+                shutil.copy2(src_f, dst_f)
 
     # Templates de SPEC das metodologias pluggables + schema do plano (v2.2)
     meth_root = plugin_dir / "methodologies"

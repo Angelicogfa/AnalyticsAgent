@@ -18,7 +18,7 @@ description: >
 5. **Regressão:** a partir de `P2`, use `run_prior_phase_regression: true` quando a fase consumir artefatos anteriores.
 6. **Cenários de teste (opcionais):** proponha de 1 a 3 por fase com `status: suggested` nas categorias
    `contract_and_pii | data_invariant | statistical_oot | semantic_reconciliation | adversarial_edge`.
-   Só cenários `accepted` exigem `mapped_test_file` (`tests/phase_<pid>/test_<slug>.py::test_<caso>`).
+   Só cenários `accepted` exigem `mapped_test_file` (`tests/specs/<SPEC-ID>/phase_<pid>/test_<slug>.py::test_<caso>`).
 7. **Entregáveis DS/Analytics:** `notebook` → `notebooks/<SPEC-ID>/<Pn>_<slug>.ipynb` + `verify_notebook.py`;
    `python` → `src/data_products/<area>/<slug>.py`. Ambos exportam `outputs/<SPEC-ID>/<Pn>_metrics.json`.
 8. **LGPD ativo:** fase com `handles_personal_data: true` exige `human_checkpoint` **ou** `scan_pii_outputs.py` nos `base_checks`.

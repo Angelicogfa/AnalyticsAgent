@@ -31,7 +31,7 @@ def config():
 
 def test_policy_has_no_cost_section(policy) -> None:
     assert set(policy) == {"version", "owner", "description", "security", "mcpGovernance", "autoModeBoundaries",
-                           "telemetry"}
+                           "fsmGovernance", "telemetry"}
 
 
 def test_base_rules(gate, policy) -> None:
@@ -72,8 +72,8 @@ def test_auto_mode_boundaries(gate, policy, config) -> None:
 def test_write_scope_enforcement(gate, config, tmp_path: Path) -> None:
     ws = tmp_path
     assert gate.evaluate_write_scope("data-scientist", "notebooks/SPEC-2026-001/P1_x.ipynb", ws, config)[0] == "allow"
-    assert gate.evaluate_write_scope("data-scientist", "tests/phase_p1/test_x.py", ws, config)[0] == "deny"
-    assert gate.evaluate_write_scope("governance-critic", "tests/phase_p1/test_x.py", ws, config)[0] == "allow"
+    assert gate.evaluate_write_scope("data-scientist", "tests/specs/SPEC-2026-001/phase_p1/test_x.py", ws, config)[0] == "deny"
+    assert gate.evaluate_write_scope("governance-critic", "tests/specs/SPEC-2026-001/phase_p1/test_x.py", ws, config)[0] == "allow"
     assert gate.evaluate_write_scope("governance-critic", "src/data_products/science/m.py", ws, config)[0] == "deny"
     oa = "orchestrator-architect"
     assert gate.evaluate_write_scope(oa, "specs/active/SPEC-2026-001/plan.json", ws, config)[0] == "allow"
@@ -98,7 +98,7 @@ def test_hook_end_to_end_with_agent_identity_and_auto_spec(tmp_path: Path) -> No
         return json.loads(proc.stdout)
 
     assert call("run_command", {"CommandLine": "git push origin x"})["decision"] == "force_ask"
-    assert call("write_file", {"Path": "tests/phase_p1/t.py", "Content": "x=1"}, "data-engineer")["decision"] == "deny"
+    assert call("write_file", {"Path": "tests/specs/SPEC-2026-001/phase_p1/t.py", "Content": "x=1"}, "data-engineer")["decision"] == "deny"
     assert call("write_file", {"Path": "contracts/c.odcs.yaml", "Content": "x: 1"}, "data-engineer")["decision"] == "allow"
     events = (ws / "ops" / "telemetry" / "events.jsonl").read_text(encoding="utf-8")
     assert "AUTO-GIT-PUSH" in events and "SCOPE-VIOLATION" in events
@@ -109,11 +109,14 @@ def test_telemetry_logger_counts_tool_calls_for_auto_spec(tmp_path: Path) -> Non
     (ws / "ops" / "telemetry").mkdir(parents=True)
     d = ws / "specs" / "active" / "SPEC-2026-001"
     d.mkdir(parents=True)
-    (d / "state.json").write_text(json.dumps(_auto_state(tool_calls=59)), encoding="utf-8")
+    (d / "state.json").write_text(json.dumps(_auto_state()), encoding="utf-8")
+    (d / "budget.json").write_text(json.dumps({"tool_calls": 59}), encoding="utf-8")
+    state_before = (d / "state.json").read_text(encoding="utf-8")
     payload = {"workspacePaths": [str(ws)], "toolCall": {"name": "run_command", "args": {"CommandLine": "pytest"}}}
     logger = REPO_ROOT / ".agents" / "hooks" / "telemetry_logger.py"
     subprocess.run([sys.executable, str(logger)], input=json.dumps(payload), capture_output=True, text=True, check=True)
-    assert json.loads((d / "state.json").read_text(encoding="utf-8"))["tool_calls"] == 60
+    assert json.loads((d / "budget.json").read_text(encoding="utf-8"))["tool_calls"] == 60
+    assert (d / "state.json").read_text(encoding="utf-8") == state_before  # state.json é exclusivo da FSM
     rec = json.loads((ws / "ops" / "telemetry" / "events.jsonl").read_text(encoding="utf-8").splitlines()[-1])
     assert rec["specId"] == "SPEC-2026-001"
     gate = subprocess.run([sys.executable, str(GATE_PATH)], input=json.dumps(payload), capture_output=True, text=True,

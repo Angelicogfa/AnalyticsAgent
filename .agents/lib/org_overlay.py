@@ -38,6 +38,7 @@ SECURITY_FLOOR_TRUE = (
     ("execution", "auto_mode_boundaries", "require_hitl_for_git_push"),
     ("execution", "auto_mode_boundaries", "require_hitl_for_destructive_ops"),
     ("testing", "freeze_accepted_tests_before_exec"),
+    ("grounding", "required_in_standard"),
     ("intake", "clarification_gate_enabled"),
     ("compliance", "lgpd", "strict_pii_veto"),
     ("compliance", "lgpd", "auto_mode_requires_human_checkpoint_or_pii_scan"),
@@ -57,6 +58,10 @@ ADDITIVE_ONLY_POLICY_LISTS = (
     ("security", "secretPatterns"),
     ("security", "piiFieldKeywords"),
     ("mcpGovernance", "destructiveToolPatterns"),
+    ("fsmGovernance", "hitlCommandPatterns"),
+    ("fsmGovernance", "criticOnlyCommandPatterns"),
+    ("fsmGovernance", "protectedStatePathPatterns"),
+    ("autoModeBoundaries", "destructiveCommandPatterns"),
 )
 
 

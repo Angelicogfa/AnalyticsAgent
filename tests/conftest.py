@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -154,8 +155,25 @@ def generate_valid_cpf(seed: str = "123456789") -> str:
     return f"{s[:3]}.{s[3:6]}.{s[6:9]}-{s[9:]}"
 
 
-def write_spec_pair(spec_cli, ws: Path, plan: dict) -> tuple[Path, Path]:
-    """Cria specs/active/<id>/ com plan.json e SPEC.md renderizado a partir do template DAMA."""
+FILLED_LABELS = (
+    "Objetivo mensurável", "Fonte e destino dos dados", "Granularidade esperada", "Ambiente alvo",
+    "Restrições operacionais e de privacidade", "Base legal", "Política de minimização e mascaramento",
+)
+
+
+def fill_spec_content(text: str) -> str:
+    """Preenche os campos obrigatórios do template (Intake e Seção 8) com valores sintéticos."""
+    for label in FILLED_LABELS:
+        text = re.sub(rf"(?m)^(\s*-\s*\*\*{re.escape(label)}[^*]*\*\*:?\s*).*$",
+                      lambda m: m.group(1) + "Valor definido no intake de teste.", text, count=1)
+    return text
+
+
+def write_spec_pair(spec_cli, ws: Path, plan: dict, *, complete: bool = True) -> tuple[Path, Path]:
+    """Cria specs/active/<id>/ com plan.json e SPEC.md renderizado a partir do template da metodologia.
+
+    `complete=True` preenche o Intake/Seção 8 e grava research_notes.md (grounding exigido em `standard`).
+    """
     d = ws / "specs" / "active" / plan["spec_id"]
     d.mkdir(parents=True, exist_ok=True)
     (d / "reviews").mkdir(exist_ok=True)
@@ -163,6 +181,17 @@ def write_spec_pair(spec_cli, ws: Path, plan: dict) -> tuple[Path, Path]:
     spec_path = d / "SPEC.md"
     plan_path.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
     tpl = (REPO_ROOT / ".agents" / "methodologies" / plan["methodology"] / "spec-template.md").read_text(encoding="utf-8")
-    spec_path.write_text(tpl, encoding="utf-8")
+    spec_path.write_text(fill_spec_content(tpl) if complete else tpl, encoding="utf-8")
+    if complete:
+        (d / "research_notes.md").write_text("# Research notes de teste\n\n" + "Premissa KB-001 validada. " * 12,
+                                             encoding="utf-8")
     spec_cli.sync_from_plan(spec_path, plan_path)
     return spec_path, plan_path
+
+
+def write_report(ws: Path, spec_id: str, name: str = "plan_review.md") -> str:
+    rel = f"specs/active/{spec_id}/reviews/{name}"
+    path = ws / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("# Parecer do governance-critic\n", encoding="utf-8")
+    return rel

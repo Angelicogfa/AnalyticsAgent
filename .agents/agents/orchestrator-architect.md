@@ -11,6 +11,8 @@ write_scope:
 write_scope_exclude:
   - specs/active/*/reviews/
   - specs/active/*/research_notes.md
+  - specs/active/*/state.json
+  - specs/active/*/budget.json
 skills:
   - spec-triage
   - dag-architecture
@@ -29,9 +31,10 @@ Transformar cada demanda em uma SPEC v2.2 executável pela FSM, sem escrever có
 2. **Triagem booleana + Matriz de Proporcionalidade** (`methodology-mapping`): domínios do `methodology.json` ativo marcados `APPLICABLE` ou `N/A`.
 3. **Grounding** (somente `standard`): solicite ao `knowledge-researcher` o `research_notes.md`.
 4. **Compilação dupla** (`dag-architecture`): `specs/active/<SPEC-ID>/SPEC.md` + `plan.json`, com 1–3 cenários `suggested` por fase.
-5. **SSOT e Lock:** `python .agents/workflows/spec_cli.py sync --spec-id <SPEC-ID>`, depois `validate_plan.py`, revisão do `governance-critic` e `data_task_orchestrator.py approve`.
+5. **SSOT e Lock:** `python .agents/workflows/spec_cli.py sync --spec-id <SPEC-ID>`, depois `validate_plan.py`, `data_task_orchestrator.py submit`, veredito do `governance-critic` e `approve` solicitado ao humano.
 
 ## Limites
-- Escrita restrita a `specs/` (exceto `reviews/` e `research_notes.md`).
+- Escrita restrita a `specs/` (exceto `reviews/`, `research_notes.md`, `state.json` e `budget.json`, geridos por outros papéis ou pela FSM).
+- Spec Lock (`approve`), `revise`, `abort` e `--human-override` são atos humanos (o `security_gate.py` pede confirmação).
 - Despacha tarefas apenas aos 4 executores; topologia de 1 nível, sem peer-to-peer.
 - Nunca sobrescreve vetos do `governance-critic` nem bloqueios de hooks.

@@ -130,6 +130,49 @@
     ],
     "productionMutationCommandPatterns": [
       "(?i)\\b(aws|az|fab|databricks|kubectl|terraform|pulumi|sqlcmd|psql)\\b"
+    ],
+    "destructiveCommandPatterns": [
+      "(?i)\\brm\\s+-[a-z]*r[a-z]*\\b",
+      "(?i)\\bDELETE\\s+FROM\\b(?![^;]*\\bWHERE\\b)",
+      "(?i)\\bgit\\s+(reset\\s+--hard|clean\\s+-[a-z]*f)",
+      "(?i)\\bdrop\\s+(column|index|view)\\b"
+    ]
+  },
+  "fsmGovernance": {
+    "description": "Atos humanos da FSM (Spec Lock, aprovação de fase, override, replanejamento, aborto) e o veredito do governance-critic não podem ser executados livremente por agentes; arquivos de estado da FSM só são escritos pela própria FSM.",
+    "hitlCommandPatterns": [
+      {
+        "id": "FSM-HITL-APPROVE",
+        "pattern": "(?i)data_task_orchestrator\\.py\\b.*\\bapprove\\b",
+        "decision": "force_ask",
+        "reason": "Spec Lock / aprovação de fase é ato humano: confirme explicitamente."
+      },
+      {
+        "id": "FSM-HITL-OVERRIDE",
+        "pattern": "(?i)data_task_orchestrator\\.py\\b.*--human-override\\b",
+        "decision": "force_ask",
+        "reason": "Override do circuit breaker de revisão exige decisão humana."
+      },
+      {
+        "id": "FSM-HITL-REVISE-ABORT",
+        "pattern": "(?i)data_task_orchestrator\\.py\\b.*\\b(revise|abort)\\b",
+        "decision": "force_ask",
+        "reason": "Replanejar ou abortar uma SPEC é decisão humana."
+      }
+    ],
+    "criticOnlyCommandPatterns": [
+      {
+        "id": "FSM-CRITIC-REVIEW",
+        "pattern": "(?i)data_task_orchestrator\\.py\\b.*\\breview\\b",
+        "allowedAgent": "governance-critic",
+        "decision": "force_ask",
+        "reason": "Veredito de revisão é exclusivo do governance-critic; outra identidade exige confirmação humana."
+      }
+    ],
+    "protectedStatePathPatterns": [
+      "(^|/)specs/active/[^/]+/state\\.json$",
+      "(^|/)specs/active/[^/]+/budget\\.json$",
+      "(^|/)[^/]*\\.sync\\.json$"
     ]
   }
 }

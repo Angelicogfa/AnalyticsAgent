@@ -15,7 +15,7 @@ SCAN_CMD = "uv run python .agents/skills/lgpd-privacy-compliance/scripts/scan_pi
 
 
 def _lgpd_plan(gate: str = "auto", checks: list[str] | None = None) -> dict:
-    plan = base_plan(lgpd_enabled=True)
+    plan = base_plan(lgpd_enabled=True, execution_mode="auto")
     p1 = plan["phases"][0]
     p1["handles_personal_data"] = True
     p1["gate_mode"] = gate

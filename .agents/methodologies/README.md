@@ -19,5 +19,10 @@ Para adicionar um perfil (ex.: `data-mesh`, `lean-discovery`):
 2. Adicione `<id>` em `.agents/config.json → methodology.available`.
 3. Rode `uv run pytest tests/test_config_and_methodology.py` (valida o contrato de todos os perfis).
 
+## `macro_stages`
+`macro_stages` é **documental**: descreve as etapas macro do perfil e seus donos (validados contra o registro de
+agentes pelos testes). A ordem executável é fixa e agnóstica de metodologia (FSM `data_task_orchestrator.py`); o
+`final_integrity_check` determinístico roda sempre — `required_in_fast_track: false` refere-se apenas à auditoria LLM.
+
 ## Seleção
 Precedência: frontmatter `methodology` da SPEC → `plan.json.methodology` → `config.json → methodology.active` → `dama-dmbok`.

@@ -8,6 +8,8 @@ import os
 import sys
 from pathlib import Path
 
+ORG_RULES_INJECT_MAX_BYTES = 8_000  # teto de contexto para regras do overlay injetadas no bootstrap
+
 
 def resolve_workspace_root(payload: dict) -> Path:
     workspace_paths = payload.get("workspacePaths") or []
@@ -121,12 +123,23 @@ def main() -> None:
     spec_line = ", ".join(specs) if specs else "nenhuma SPEC ativa em specs/active/"
     org = _org_overlay()
     org_dir = org.find_org_dir(workspace_root) if org else None
+    org_rules_text = ""
     if org_dir:
-        rules = [p.name for p in org.org_rule_files(org_dir)]
+        rule_files = org.org_rule_files(org_dir)
         org_note = (
             f" Padrões organizacionais ativos: '{org.org_manifest(org_dir).get('id')}' ({org_dir})"
-            + (f"; leia também as regras da organização: {', '.join(rules)}." if rules else ".")
+            + (f"; regras da organização: {', '.join(p.name for p in rule_files)} (conteúdo abaixo)."
+               if rule_files else ".")
         )
+        # No modo repositório as regras do overlay não são carregadas nativamente: injeta o conteúdo (orçamento)
+        budget = ORG_RULES_INJECT_MAX_BYTES
+        chunks = [p.read_text(encoding="utf-8").strip() for p in rule_files]
+        joined = "\n\n".join(chunks)
+        if joined:
+            org_rules_text = joined if len(joined.encode("utf-8")) <= budget else (
+                joined.encode("utf-8")[:budget].decode("utf-8", errors="ignore")
+                + "\n[...] regras da organização truncadas no bootstrap; leia os arquivos completos."
+            )
     else:
         org_note = " Padrões organizacionais: nenhum overlay (apenas padrões do projeto)."
     kb_note = f" PDFs novos em knowledge/inbox/: {inbox_pdfs}." if inbox_pdfs else ""
@@ -144,6 +157,11 @@ def main() -> None:
         "governance-critic -> Spec Lock -> loop de fases (data_task_orchestrator.py next). "
         "Guardrails determinísticos e telemetria estão ativos."
     )
+    forbidden = config.get("intake", {}).get("forbid_silent_inference_of", [])
+    if forbidden:
+        msg += f" Proibido inferir em silêncio (Clarification Gate): {', '.join(forbidden)}."
+    if org_rules_text:
+        msg += "\n\n--- REGRAS DA ORGANIZAÇÃO (overlay) ---\n" + org_rules_text
 
     output = {
         "injectSteps": [

@@ -28,4 +28,4 @@ skills:
 
 ## Regras
 - Só escreve após a SPEC estar `LOCKED` e a tarefa estar pronta na FSM; conclusão = `verification_cmd` com exit 0.
-- Fabric REST/SQL: Python 3.11/3.12, `AzureCliCredential`, bundle CA (`RULE-02`). **Não altera `tests/phase_*/`.**
+- Fabric REST/SQL: Python 3.11/3.12, `AzureCliCredential`, bundle CA (`RULE-02`). **Não altera `tests/specs/*/phase_*/`.**

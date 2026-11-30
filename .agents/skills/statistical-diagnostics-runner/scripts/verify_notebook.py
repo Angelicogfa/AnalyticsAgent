@@ -6,8 +6,11 @@ Etapas:
      (Contexto + KB-NNN, Diagnóstico de Dados, Modelagem/Análise, Validação/Gráficos, Conclusões).
   2. Execução ponta a ponta em **kernel zerado** (`nbclient` + `ipykernel`) com `ANALYTICS_TEST_MODE=1`
      (seed fixa / amostra controlada) e `--timeout` por célula. O notebook versionado não é sobrescrito.
-  3. Contrato de métricas: `outputs/<SPEC-ID>/<Pn>_metrics.json` precisa ser (re)gerado pela execução e ser um
-     objeto JSON válido.
+  3. Contrato de métricas: `outputs/<SPEC-ID>/<Pn>_metrics.json` precisa ser (re)gerado pela execução (mtime
+     posterior ao início) e ser um objeto JSON válido. O arquivo anterior nunca é apagado.
+
+Padrões de `--timeout` e `--test-env` vêm de `.agents/config.json → deliverables.analytics_ds_format`
+(`notebook_execution_timeout_seconds`, `inject_test_mode_env_var`); a CLI só os sobrescreve se informados.
 
 Uso:
   verify_notebook.py notebooks/<SPEC-ID>/<Pn>_<slug>.ipynb [--fresh-kernel] [--timeout 300]
@@ -23,6 +26,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 REQUIRED_SECTIONS = {
@@ -34,6 +38,16 @@ REQUIRED_SECTIONS = {
 }
 KB_RX = re.compile(r"KB-[0-9]{3,}")
 NB_NAME_RX = re.compile(r"(P[0-9]+)_[^/\\]+\.ipynb$")
+
+
+def load_ds_config() -> dict:
+    """Padrões do config efetivo do projeto (workspace atual ou harness do script)."""
+    for cand in (Path.cwd() / ".agents" / "config.json", Path(__file__).resolve().parents[3] / "config.json"):
+        try:
+            return json.loads(cand.read_text(encoding="utf-8")).get("deliverables", {}).get("analytics_ds_format", {})
+        except (OSError, json.JSONDecodeError):
+            continue
+    return {}
 
 
 def derive_metrics_path(nb_path: Path) -> Path | None:
@@ -109,13 +123,18 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Verificador determinístico de notebooks (.ipynb).")
     parser.add_argument("notebook")
     parser.add_argument("--fresh-kernel", action="store_true", help="Executa em kernel novo (sempre verdadeiro).")
-    parser.add_argument("--timeout", type=int, default=300)
+    parser.add_argument("--timeout", type=int, default=None)
     parser.add_argument("--metrics", default="", help="Caminho do metrics.json (padrão: derivado do nome)")
     parser.add_argument("--no-execute", action="store_true", help="Somente validação estrutural.")
     parser.add_argument("--no-section-check", action="store_true")
-    parser.add_argument("--test-env", default="ANALYTICS_TEST_MODE=1")
+    parser.add_argument("--test-env", default=None)
     parser.add_argument("--output", default="")
     args = parser.parse_args()
+    ds_cfg = load_ds_config()
+    if args.timeout is None:
+        args.timeout = int(ds_cfg.get("notebook_execution_timeout_seconds", 300))
+    if args.test_env is None:
+        args.test_env = str(ds_cfg.get("inject_test_mode_env_var", "ANALYTICS_TEST_MODE=1"))
 
     nb_path = Path(args.notebook)
     cwd = Path.cwd()
@@ -133,8 +152,7 @@ def main() -> int:
     if nb is not None:
         report["errors"].extend(structural_check(nb, not args.no_section_check))
     if nb is not None and not report["errors"] and not args.no_execute:
-        if metrics_path and metrics_path.exists():
-            metrics_path.unlink()  # garante que a métrica foi gerada por ESTA execução
+        started = time.time()
         try:
             report["errors"].extend(execute(nb, args.timeout, cwd, args.test_env))
         except RuntimeError as exc:
@@ -143,8 +161,8 @@ def main() -> int:
         if not report["errors"]:
             if not metrics_path:
                 report["errors"].append("nome fora do padrão <Pn>_<slug>.ipynb e --metrics não informado")
-            elif not metrics_path.exists():
-                report["errors"].append(f"contrato de métricas não gerado: {metrics_path}")
+            elif not metrics_path.exists() or metrics_path.stat().st_mtime < started - 0.05:
+                report["errors"].append(f"contrato de métricas não gerado por esta execução: {metrics_path}")
             else:
                 try:
                     data = json.loads(metrics_path.read_text(encoding="utf-8"))

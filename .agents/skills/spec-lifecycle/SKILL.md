@@ -15,10 +15,10 @@ description: >
 | Validar plano | `python .agents/workflows/validate_plan.py specs/active/<ID>/plan.json` |
 | Cenários | `data_task_orchestrator.py accept-scenarios --spec-id <ID> --ids TS-P1-01` / `dismiss-scenarios` |
 | Enviar p/ revisão | `data_task_orchestrator.py submit --spec-id <ID>` (`DRAFT → IN_REVIEW`) |
-| Veredito crítico | `data_task_orchestrator.py review --spec-id <ID> --verdict APPROVED` (só `governance-critic`) |
-| *Spec Lock* | `data_task_orchestrator.py approve --spec-id <ID>` (`→ LOCKED`) |
-| Executar fases | `data_task_orchestrator.py next --spec-id <ID>` (repita; cada chamada avança até precisar de agente/humano) |
-| Replanejar / abortar | `data_task_orchestrator.py revise --spec-id <ID>` / `abort` |
+| Veredito crítico | `data_task_orchestrator.py review --spec-id <ID> --verdict APPROVED --report specs/active/<ID>/reviews/plan_review.md` (só `governance-critic`; vale para o plano atual) |
+| *Spec Lock* | `data_task_orchestrator.py approve --spec-id <ID>` (`→ LOCKED`; ato humano) |
+| Executar fases | `data_task_orchestrator.py next --spec-id <ID>` (repita; em `stepped`, `approve` ao fim de cada fase) |
+| Replanejar / abortar | `data_task_orchestrator.py revise --spec-id <ID> [--reopen P2]` / `abort` (atos humanos) |
 
-Arquivos: `specs/active/<ID>/{SPEC.md, plan.json, state.json, research_notes.md, reviews/}`.
-`state.json` é gerido exclusivamente pela FSM — nunca edite à mão.
+Arquivos: `specs/active/<ID>/{SPEC.md, plan.json, state.json, budget.json, plan.sync.json, research_notes.md, reviews/}`.
+`state.json`, `budget.json` e `plan.sync.json` são geridos pela FSM/hooks (escrita direta é bloqueada); `status` só muda pela FSM.

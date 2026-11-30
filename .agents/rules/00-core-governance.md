@@ -6,15 +6,17 @@
 ## 1. Ciclo Governado (FSM `phases[]`)
 - Demanda não trivial → `specs/active/<SPEC-ID>/SPEC.md` + `plan.json` (schema `specs/schemas/plan.schema.json` v2.2).
 - Status do plano: `DRAFT → IN_REVIEW → LOCKED → IN_PROGRESS → COMPLETED` (ou `ABORTED`). Nenhum executor escreve antes de `LOCKED`.
-- *Spec Lock* exige `validate_plan.py` e `spec_cli.py sync --check` com exit 0 e, em `standard`, veredito `APPROVED` do `governance-critic`.
+- *Spec Lock* exige `validate_plan.py` e `spec_cli.py sync --check` com exit 0, Intake preenchido e, em `standard`, `research_notes.md` e veredito `APPROVED` do `governance-critic` sobre o plano atual (fingerprint).
+- Atos humanos (`approve`, `revise`, `abort`, `--human-override`) pedem confirmação no hook; `review` exige `--report` do critic. `status`, `state.json` e `budget.json` são exclusivos da FSM/hooks.
+- `stepped`: aprovação humana ao fim de toda fase; `auto`: vale o `gate_mode` da fase.
 - Cada fase: `PHASE_PENDING → [PHASE_TEST_SCAFFOLD] → PHASE_EXECUTING → PHASE_VALIDATING → PHASE_GATE → PHASE_COMPLETED`.
 - *Circuit Breaker* localizado: `max_phase_retries` (padrão 2) por fase; fases anteriores permanecem intactas.
 - Consultas conceituais ou inspeções somente leitura não exigem SPEC, mas seguem as regras de segurança abaixo.
 
 ## 2. Fronteiras de Permissão
 - `orchestrator-architect` escreve só em `specs/` (exceto `reviews/` e `research_notes.md`).
-- `governance-critic` escreve só em `tests/phase_*/` e `specs/active/*/reviews/`.
-- Executores (`data-engineer`, `data-scientist`, `analytics-bi-engineer`, `mlops-engineer`) **nunca** alteram `tests/phase_*/`; a FSM confere o SHA-256 desses testes antes de validar a fase.
+- `governance-critic` escreve só em `tests/specs/*/phase_*/` e `specs/active/*/reviews/`.
+- Executores (`data-engineer`, `data-scientist`, `analytics-bi-engineer`, `mlops-engineer`) **nunca** alteram `tests/specs/*/phase_*/`; a FSM confere o SHA-256 desses testes antes de validar a fase.
 
 ## 3. Segurança (sempre ativa, independente de modo)
 - Zero segredos, tokens, chaves ou connection strings em código, logs, prompts ou commits.

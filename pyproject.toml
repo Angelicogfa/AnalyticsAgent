@@ -100,7 +100,8 @@ ignore = [
 ".agents/hooks/*.py" = ["S110"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 testpaths = ["tests"]
-addopts = "-ra -q"
+# importlib: testes de cenários de SPECs diferentes podem ter o mesmo nome de arquivo sem colisão de módulo
+addopts = "-ra -q --import-mode=importlib"
 norecursedirs = ["tests/evals", ".venv", "node_modules"]

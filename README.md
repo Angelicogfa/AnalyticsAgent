@@ -13,7 +13,7 @@ O que mudou da v1 para a v2.2 está em [`CHANGELOG.md`](./CHANGELOG.md). A anál
 
 ## 1. Arquitetura
 
-- **7 agentes** em topologia Hub-and-Spoke de 1 nível, com **escopos de escrita disjuntos**: quem planeja (`specs/`), quem testa (`tests/phase_*/`) e quem executa (`src/`, `notebooks/`, `contracts/`).
+- **7 agentes** em topologia Hub-and-Spoke de 1 nível, com **escopos de escrita disjuntos**: quem planeja (`specs/`), quem testa (`tests/specs/*/phase_*/`) e quem executa (`src/`, `notebooks/`, `contracts/`).
 - **Planejamento faseado com SSOT:** `SPEC.md` (revisão humana) ⇄ `plan.json` (contrato executável), sincronizados por `spec_cli.py sync`.
 - **FSM determinística** (`data_task_orchestrator.py`) com um único loop sobre `phases[]`. `fast-track` é só uma SPEC de fase única.
 - **Metodologia pluggable:** DAMA-DMBOK2 (padrão) ou CRISP-DM, sem alterar agentes.
@@ -33,7 +33,7 @@ flowchart TD
     GC -- "APPROVED" --> LOCK["Spec Lock (approve)"]
     VAL -- "fast-track" --> LOCK
     LOCK --> LOOP["Loop de fases P1..PN"]
-    LOOP --> SC["PHASE_TEST_SCAFFOLD\n(cenários accepted → tests/phase_pN/ + SHA-256)"]
+    LOOP --> SC["PHASE_TEST_SCAFFOLD\n(cenários accepted → tests/specs/<ID>/phase_pN/ + SHA-256)"]
     SC --> EX["PHASE_EXECUTING\n(verification_cmd = 0)"]
     EX --> PV["PHASE_VALIDATING\nhash + base_checks + pytest + regressão"]
     PV -- "falha ≤ retries" --> EX
@@ -53,7 +53,7 @@ flowchart TD
 | :--- | :---: | :--- | :--- |
 | `orchestrator-architect` | `pro` | Intake, triagem, compilação `SPEC.md` + `plan.json`, cenários sugeridos, SSOT | `specs/` (exceto `reviews/`, `research_notes.md`) |
 | `knowledge-researcher` | `flash` | Base interna FTS5 (`KB-NNN`), literatura, premissas, linhagem | `knowledge/`, `research_notes.md` |
-| `governance-critic` | `pro` | Red Team, veto, testes de cenários `accepted`, auditoria metodológica/ODCS/LGPD | `tests/phase_*/`, `specs/active/*/reviews/` |
+| `governance-critic` | `pro` | Red Team, veto, testes de cenários `accepted`, auditoria metodológica/ODCS/LGPD | `tests/specs/*/phase_*/`, `specs/active/*/reviews/` |
 | `data-engineer` | `flash` | Ingestão, ODCS v3, Medallion, dados mestres | `src/data_products/engineering/`, `contracts/`, `tests/unit/` |
 | `data-scientist` | `pro` | EDA, features sem leakage, modelagem, OOT/calibração | `notebooks/`, `src/data_products/science/`, `outputs/`, `tests/unit/` |
 | `analytics-bi-engineer` | `flash` | Star Schema, `.pbip`/TMDL/PBIR, DAX/VertiPaq, reconciliação de KPIs | `src/data_products/analytics/`, `tests/unit/` |
@@ -95,7 +95,7 @@ AnalyticsAgent/
 ├── contracts/                        # ODCS v3.x
 ├── knowledge/                        # Base interna (PDFs destilados + índice FTS5)
 ├── ops/                              # policy.json, telemetria, check_repo_hygiene.py, curate_lessons.py
-└── tests/                            # Suíte pytest + tests/phase_<pid>/ (cenários accepted) + evals/golden_specs/
+└── tests/                            # Suíte pytest + tests/specs/<SPEC-ID>/phase_<pid>/ (cenários accepted) + evals/golden_specs/
 ```
 
 ---
@@ -127,14 +127,23 @@ python .agents/workflows/spec_cli.py sync --spec-id SPEC-2026-002
 python .agents/workflows/validate_plan.py specs/active/SPEC-2026-002/plan.json
 python $O accept-scenarios --spec-id SPEC-2026-002 --ids TS-P1-01               # opcional
 python $O submit  --spec-id SPEC-2026-002                                       # DRAFT -> IN_REVIEW
-python $O review  --spec-id SPEC-2026-002 --verdict APPROVED                    # governance-critic
-python $O approve --spec-id SPEC-2026-002                                       # Spec Lock
-python $O next    --spec-id SPEC-2026-002                                       # repita até COMPLETED
+python $O review  --spec-id SPEC-2026-002 --verdict APPROVED \
+                  --report specs/active/SPEC-2026-002/reviews/plan_review.md    # governance-critic (parecer obrigatório)
+python $O approve --spec-id SPEC-2026-002                                       # Spec Lock (ato humano)
+python $O next    --spec-id SPEC-2026-002                                       # repita; em stepped, `approve` a cada fase
 python $O status  --spec-id SPEC-2026-002
 ```
 No Antigravity, o roteiro com agentes é
 `run_workflow(ScriptPath=".agents/workflows/phased_workflow.py", Args={"spec_id": "SPEC-2026-002", "execute": false})`.
-Com `execute=false`, ele para no Spec Lock, que depende de aprovação humana.
+Com `execute=false`, ele para no Spec Lock, que depende de aprovação humana; `execute=true` é a autorização humana
+explícita para o lock daquela execução.
+
+Regras de transição que a FSM aplica deterministicamente:
+- **Spec Lock:** `validate_plan.py` e `sync --check` verdes, Intake sem placeholders, `research_notes.md` (em `standard`),
+  Seção 8 preenchida (com LGPD) e veredito do `governance-critic` emitido **sobre o plano atual** (fingerprint).
+- **Atos humanos:** `approve`, `revise [--reopen P2]`, `abort` e `submit --human-override` pedem confirmação no `security_gate.py`.
+- **Status:** exclusivo da FSM; `sync --from-spec` rejeita mudança de status e divergência `state.json` × `plan.json` bloqueia a execução.
+- **Auditoria final rejeitada:** `revise --reopen <fases>` reabre as fases e um novo Spec Lock retoma a execução.
 
 Um exemplo completo está em [`specs/active/SPEC-2026-001/`](./specs/active/SPEC-2026-001/). As SPECs de referência
 para regressão ficam em [`tests/evals/golden_specs/`](./tests/evals/golden_specs/).
@@ -145,14 +154,15 @@ para regressão ficam em [`tests/evals/golden_specs/`](./tests/evals/golden_spec
 
 Precedência: **frontmatter da SPEC** → **override por fase em `plan.json`** → **overlay organizacional (opcional)** →
 **`.agents/config.json`** → fallback interno (`dama-dmbok`, `stepped`, `standard`, `notebook`, `lgpd: false`). Itens
-`enforce` do overlay e o piso de segurança do projeto não podem ser contrariados pela SPEC. Se algum gatilho de `standard` estiver ativo,
-a triagem força `ceremony: standard` mesmo que a SPEC peça `fast-track`.
+`enforce` do overlay e o piso de segurança do projeto não podem ser contrariados pela SPEC. Se algum gatilho de `standard`
+estiver ativo, `validate_plan.py` **rejeita** `fast-track` (erro R5); só `init --lgpd` ajusta `ceremony` automaticamente.
 
 | Quero… | Como |
 | :--- | :--- |
 | Trocar a metodologia | `methodology: crisp-dm` no frontmatter (ou `methodology.active` no `config.json`). Para criar um perfil novo, veja `.agents/methodologies/README.md` |
-| Rodar sem pausas entre fases | `execution_mode: auto` + `gate_mode: auto` nas fases. Produção, `git push` e operações destrutivas continuam exigindo HITL |
-| Ativar LGPD | `lgpd: true` (força `standard`, `--check-pii`, `scan_pii_outputs.py`/`human_checkpoint` nas fases com dados pessoais) |
+| Pausar para aprovação humana a cada fase | `execution_mode: stepped` (padrão): o gate efetivo de toda fase é `human_checkpoint` |
+| Rodar sem pausas entre fases | `execution_mode: auto` + `gate_mode: auto` nas fases. Produção, `git push`, operações destrutivas e o orçamento de tool calls (`budget.json`, zerado a cada Spec Lock) continuam exigindo HITL |
+| Ativar LGPD | `lgpd: true` (exige `standard`, Seção 8 preenchida, `--check-pii`; no `auto`, `scan_pii_outputs.py`/`human_checkpoint` nas fases com dados pessoais) |
 | Entregar em Python | `deliverable_format: python` (SPEC) ou `deliverable_format` por fase/tarefa |
 | Promover todas as sugestões no `auto` | `testing.auto_mode_suggestion_policy: "promote_all"` |
 

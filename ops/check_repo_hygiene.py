@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -122,8 +123,10 @@ def check_context_budget(root: Path) -> list[dict]:
         findings.append({"ruleId": "CONTEXT-AGENTS-MD", "file": "AGENTS.md", "line": 0, "bytes": total})
     for rf in sorted((root / ".agents" / "rules").glob("*.md")):
         total += rf.stat().st_size
-    # Regras do overlay organizacional (se presente) também consomem o orçamento de contexto
-    for rf in sorted((root / ".agents" / "org" / "rules").glob("*.md")):
+    # Regras do overlay organizacional ($ANALYTICS_ORG_DIR ou .agents/org/) também consomem o orçamento de contexto
+    env_org = os.environ.get("ANALYTICS_ORG_DIR", "").strip()
+    org_dir = Path(env_org) if env_org and Path(env_org).is_dir() else root / ".agents" / "org"
+    for rf in sorted((org_dir / "rules").glob("*.md")):
         total += rf.stat().st_size
     if total >= MAX_CONTEXT_BYTES:
         findings.append({"ruleId": "CONTEXT-CONSOLIDATED", "file": ".agents/rules/", "line": 0, "bytes": total})

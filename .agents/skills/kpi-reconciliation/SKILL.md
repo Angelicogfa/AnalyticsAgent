@@ -11,4 +11,4 @@ description: >
 2. Queries/scripts de reconciliação em `src/data_products/analytics/` e testes em `tests/unit/` comparando Gold vs. Silver
    (divergência esperada `0%` ou tolerância documentada).
 3. SQL Endpoints do Fabric: Python 3.11/3.12, `AzureCliCredential`, `refreshMetadata` se dessincronizado, bundle CA (`RULE-02`).
-4. Cenários `semantic_reconciliation` aceitos viram testes em `tests/phase_<pid>/` (governance-critic).
+4. Cenários `semantic_reconciliation` aceitos viram testes em `tests/specs/<SPEC-ID>/phase_<pid>/` (governance-critic).

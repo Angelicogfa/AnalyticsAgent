@@ -138,7 +138,7 @@ created_at: "2026-11-30"
 
 | ID | Status (`suggested` / `accepted` / `dismissed`) | Categoria (`type`) | Dado (*Given*) | Quando (*When*) | Então (*Then*) | Arquivo de Teste (`mapped_test_file`, se `accepted`) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `TS-P1-01` | `suggested` | `contract_and_pii` | Contrato gold_churn_features publicado | validate_odcs.py --check-pii é executado | Nenhuma coluna pessoal classificada como public/internal | `tests/phase_p1/test_churn_contracts.py::test_no_pii_exposed` |
+| `TS-P1-01` | `suggested` | `contract_and_pii` | Contrato gold_churn_features publicado | validate_odcs.py --check-pii é executado | Nenhuma coluna pessoal classificada como public/internal | `tests/specs/SPEC-2026-001/phase_p1/test_churn_contracts.py::test_no_pii_exposed` |
 | `TS-P1-02` | `suggested` | `data_invariant` | Reprocessamento do mesmo dt_ref | O pipeline roda duas vezes | Contagem de linhas idêntica (idempotência) | — |
 
 ---

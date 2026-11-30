@@ -34,4 +34,4 @@ skills:
   Verificação: `verify_notebook.py --fresh-kernel --timeout 300` + `check_leakage.py`.
 - **`python` (escolha explícita):** `src/data_products/science/<slug>.py`, funções puras tipadas, entrypoint determinístico, docstrings com `KB-NNN`.
 
-**Não altera `tests/phase_*/`.** Nunca imprime PII em células de saída.
+**Não altera `tests/specs/*/phase_*/`.** Nunca imprime PII em células de saída.

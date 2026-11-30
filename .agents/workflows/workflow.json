@@ -14,14 +14,14 @@
       "execute": {
         "type": "boolean",
         "default": false,
-        "description": "Se false (padrão HITL), para após o veredito do governance-critic aguardando o Spec Lock humano. Se true, trava o plano e executa as fases respeitando gate_mode."
+        "description": "Se false (padrão HITL), para após o veredito do governance-critic aguardando o Spec Lock humano. Se true, vale como autorização humana explícita para o Spec Lock desta execução; as fases seguem o gate efetivo (stepped => aprovação humana a cada fase)."
       },
       "max_iterations": {
         "type": "integer",
         "default": 40,
         "minimum": 1,
         "maximum": 60,
-        "description": "Limite de iterações do loop de fases (alinhado a auto_mode_boundaries.max_tool_calls_per_spec)."
+        "description": "Limite de chamadas `next` do loop de fases neste run (independente do orçamento de tool calls auto_mode_boundaries.max_tool_calls_per_spec, aplicado pelo security_gate)."
       }
     }
   }

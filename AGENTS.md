@@ -17,19 +17,19 @@ Analytics em **Microsoft Fabric** e **AWS**. Código, queries, notebooks e model
 | :--- | :---: | :--- |
 | `orchestrator-architect` | pro | `specs/` (exceto `reviews/`, `research_notes.md`) |
 | `knowledge-researcher` | flash | `knowledge/`, `specs/active/*/research_notes.md` |
-| `governance-critic` | pro | `tests/phase_*/`, `specs/active/*/reviews/` (veto) |
+| `governance-critic` | pro | `tests/specs/*/phase_*/`, `specs/active/*/reviews/` (veto) |
 | `data-engineer` | flash | `src/data_products/engineering/`, `contracts/`, `tests/unit/` |
 | `data-scientist` | pro | `notebooks/`, `src/data_products/science/`, `outputs/`, `tests/unit/` |
 | `analytics-bi-engineer` | flash | `src/data_products/analytics/`, `tests/unit/` |
 | `mlops-engineer` | flash | `src/data_products/mlops/`, `ops/`, `.github/workflows/`, `tests/unit/` |
 
-Executores **nunca** alteram `tests/phase_*/` (trava SHA-256). Conhecimento especializado vive em *Skills* sob demanda.
+Executores **nunca** alteram `tests/specs/*/phase_*/` (trava SHA-256). Conhecimento especializado vive em *Skills* sob demanda.
 
 ## 3. Protocolo de Planejamento (5 etapas antes de código)
 1. **Intake / Clarification Gate:** 5 campos obrigatórios; no máx. **1 rodada com até 5 perguntas**. Proibido inferir regra de negócio, fórmula de KPI ou base legal LGPD.
-2. **Triagem booleana:** `fast-track` (1 fase `P1`, ≤ 2 tarefas, gate `auto`, sem revisão crítica) só se todos os requisitos forem verdadeiros e nenhum gatilho de `standard` (novo produto, Gold/KPI, ML, LGPD, multidomínio).
+2. **Triagem booleana:** `fast-track` (1 fase `P1`, ≤ 2 tarefas, gate `auto`, sem revisão crítica) só se todos os requisitos forem verdadeiros e nenhum gatilho de `standard` (novo produto, Gold/KPI, ML, LGPD, multidomínio); com gatilho ativo, `validate_plan.py` rejeita o fast-track.
 3. **Grounding** (`standard`): `knowledge-researcher` → `research_notes.md`.
-4. **Compilação dupla + SSOT:** `SPEC.md` (humano) ⇄ `plan.json` (FSM) via `python .agents/workflows/spec_cli.py sync --spec-id <ID>`; o *Spec Lock* falha se `sync --check` divergir.
+4. **Compilação dupla + SSOT:** `SPEC.md` (humano) ⇄ `plan.json` (FSM) via `python .agents/workflows/spec_cli.py sync --spec-id <ID>` (direção pelo lado alterado desde o último sync; ambos alterados exigem `--from-spec`/`--from-plan`); o *Spec Lock* falha se `sync --check` divergir, se o Intake tiver placeholders ou, em `standard`, sem `research_notes.md`.
 5. **Matriz de Proporcionalidade:** domínios da metodologia ativa (`dama-dmbok` padrão; `crisp-dm` alternativa) marcados `APPLICABLE`/`N/A`; todo `APPLICABLE` coberto em `phases[]`.
 
 ## 4. Execução Faseada (FSM `data_task_orchestrator.py`)
@@ -38,8 +38,9 @@ init → [clarify] → submit (DRAFT→IN_REVIEW) → review (governance-critic)
 Fase: PENDING → [TEST_SCAFFOLD] → EXECUTING → VALIDATING → GATE → [WAITING_HUMAN_APPROVAL] → COMPLETED
 Fim:  FINAL_INTEGRITY_CHECK determinístico (LLM só em exceção) → COMPLETED
 ```
-- **Modos:** `stepped` (padrão) ou `auto`, ambos com o mesmo contrato `phases[]`. `gate_mode` por fase: `auto` | `human_checkpoint`.
-- **Cenários de teste opcionais:** propostos como `suggested`; só `accepted` viram testes em `tests/phase_<pid>/`, escritos pelo `governance-critic` e travados por SHA-256. Fases sem cenários usam só `base_checks`. No `auto`, sugestões não aceitas são ignoradas.
+- **Modos (mesmo contrato `phases[]`):** `stepped` (padrão) pausa para aprovação humana ao fim de **toda** fase; `auto` respeita o `gate_mode` de cada fase (`auto` | `human_checkpoint`). Fast-track (fase única) segue o gate declarado.
+- **HITL determinístico:** `approve`, `revise`, `abort` e `--human-override` são atos humanos (o `security_gate.py` pede confirmação); `review` é exclusivo do `governance-critic` e exige `--report` em `reviews/`. O veredito vale só para o plano revisado. `status` e `state.json` são exclusivos da FSM.
+- **Cenários de teste opcionais:** propostos como `suggested`; só `accepted` viram testes em `tests/specs/<SPEC-ID>/phase_<pid>/`, escritos pelo `governance-critic` e travados por SHA-256. Fases sem cenários usam só `base_checks`. No `auto`, sugestões não aceitas são ignoradas.
 - Tarefa concluída = `verification_cmd` com exit 0 (allowlist `uv run`/`python`/`pytest`/`ruff`, `shell=False`).
 
 ## 5. Entregáveis DS/Analytics
@@ -47,7 +48,7 @@ Fim:  FINAL_INTEGRITY_CHECK determinístico (LLM só em exceção) → COMPLETED
 - **`.py` (escolha explícita):** `src/data_products/<area>/<slug>.py`, funções puras tipadas, entrypoint determinístico.
 
 ## 6. LGPD (opt-in)
-`lgpd: true` força `standard`, carrega `lgpd-privacy-compliance`, exige base legal e mascaramento, ativa `validate_odcs.py --check-pii` e o veto de privacidade. Fase com `handles_personal_data: true` precisa de `gate_mode: human_checkpoint` **ou** `scan_pii_outputs.py` em `base_checks`.
+`lgpd: true` exige `standard` (fast-track é rejeitado; `init --lgpd` já cria `standard`), carrega `lgpd-privacy-compliance`, exige base legal e mascaramento, ativa `validate_odcs.py --check-pii` e o veto de privacidade. Fase com `handles_personal_data: true` precisa de `gate_mode: human_checkpoint` **ou** `scan_pii_outputs.py` em `base_checks`.
 
 ## 7. Padrões Organizacionais (overlay opcional)
 O projeto é agnóstico de organização. Padrões de uma organização são aplicados **por cima** dos do projeto via overlay

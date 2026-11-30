@@ -49,12 +49,6 @@
         "notebook",
         "python"
       ],
-      "applies_to_domains": [
-        "data_science",
-        "analytics",
-        "statistical_modeling",
-        "predictive_modeling"
-      ],
       "enforce_clean_notebook_execution": true,
       "notebook_execution_timeout_seconds": 300,
       "inject_test_mode_env_var": "ANALYTICS_TEST_MODE=1",
@@ -154,7 +148,9 @@
         ],
         "exclude": [
           "specs/active/*/reviews/",
-          "specs/active/*/research_notes.md"
+          "specs/active/*/research_notes.md",
+          "specs/active/*/state.json",
+          "specs/active/*/budget.json"
         ]
       },
       "knowledge-researcher": {
@@ -166,7 +162,7 @@
       },
       "governance-critic": {
         "allow": [
-          "tests/phase_*/",
+          "tests/specs/*/phase_*/",
           "specs/active/*/reviews/"
         ],
         "exclude": []
@@ -210,5 +206,10 @@
     "mode": "offline_pr_only",
     "min_recurrence_threshold": 3,
     "max_active_earned_rules": 15
+  },
+  "grounding": {
+    "required_in_standard": true,
+    "artifact": "research_notes.md",
+    "min_bytes": 200
   }
 }
