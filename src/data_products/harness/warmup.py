@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 PLUGIN_NAME = "analytics-agent"
-PLUGIN_VERSION = "2.3.1"
+PLUGIN_VERSION = "2.3.2"
 REPO_HOMEPAGE = "https://github.com/Angelicogfa/AnalyticsAgent"
 DEFAULT_REPO_URL = "https://github.com/Angelicogfa/AnalyticsAgent.git"
 MAX_RULE_FILE_BYTES = 24_000

@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.3.2] — 2026-11-30
+
+### Alterado
+- `data-scientist`: nova regra 5 do protocolo — mesmo no formato notebook, a lógica reutilizável (features e
+  pipelines anti-leakage, métricas exportadas, splits OOT/calibração, código usado em mais de um notebook ou
+  candidato a serving) é extraída para `src/data_products/science/` com testes em `tests/unit/`; o `.ipynb` só importa
+  e narra. Regra espelhada em `src/AGENTS.md`.
+
 ## [2.3.1] — 2026-11-30
 
 ### Adicionado

@@ -18,6 +18,9 @@ Este diretório segue o padrão de mercado para **Produtos de Dados**: **Python 
 4. **Reprodutibilidade & Separação de EDA:**
    - Entregáveis DS/Analytics são `.ipynb` por padrão em `notebooks/<SPEC-ID>/` (verificados por `verify_notebook.py`);
      com `deliverable_format: python`, o módulo vive em `src/data_products/<area>/`. Serving/produtização sempre em `src/data_products/mlops/`.
+   - Mesmo no formato notebook, a lógica reutilizável de DS (features, pipelines anti-leakage, métricas exportadas,
+     splits OOT, código candidato a serving ou usado em mais de um notebook) é extraída para `src/data_products/science/`
+     com testes em `tests/unit/`; o notebook apenas importa e narra.
    - Fixe `random_state` / seeds e separe treino/validação/teste (OOT para séries temporais).
 5. **Segurança & TLS (`RULE-00` / `RULE-02`):**
    - Zero segredos hardcoded (use `AzureCliCredential`, `aws login`, Key Vault / Secrets Manager).
