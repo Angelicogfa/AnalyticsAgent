@@ -1,5 +1,30 @@
 # Changelog
 
+## [2.3.0] — 2026-11-30
+
+### Adicionado
+- **Suporte ao Claude Code** com a mesma fonte única do Antigravity (que continua funcionando sem mudanças):
+  - Repositório como **plugin + marketplace** (`.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`):
+    `claude plugin marketplace add Angelicogfa/AnalyticsAgent` + `claude plugin install analytics-agent@analyticsagent`
+    instala o harness em qualquer projeto, **sem clonar o repositório**.
+  - Plugin opt-in `analytics-agent-mcp` (MCPs Fabric, AWS e Power BI) no mesmo marketplace.
+  - Subagentes `agents/*.md` **gerados** de `.agents/agents/` por `.agents/claude-code/build_agents.py` (com `--check`
+    na suíte), com modelo/effort por agente vindos de `config.json → model_tiering.providers.anthropic`
+    (`pro` → `opus`/`high`; `flash` → `sonnet`/`medium`; escalonamento humano → `fable`).
+  - `.agents/lib/runtime_adapter.py`: os 4 hooks aceitam o payload do Claude Code (Bash/Write/Edit/MultiEdit/NotebookEdit/
+    `mcp__*`), usam `agent_type` como identidade do subagente (escopos de escrita e veredito exclusivo do critic),
+    `CLAUDE_PLUGIN_ROOT`/`CLAUDE_PLUGIN_DATA`/`CLAUDE_PROJECT_DIR`, e respondem no contrato do Claude Code
+    (`permissionDecision: deny|ask`; `allow` não emite decisão para preservar os prompts de permissão do usuário).
+  - `SessionStart` injeta as regras P0 (`AGENTS.md`, até 10.000 caracteres) e os caminhos absolutos do harness quando o
+    plugin roda num projeto externo; no clone, `CLAUDE.md` importa `AGENTS.md` e `.agents/rules/`.
+  - Skill `run-spec`: equivalente ao `run_workflow(phased_workflow.py)` — a sessão principal é o hub e despacha os
+    subagentes guiada pela FSM.
+  - `tests/test_claude_code_plugin.py` e guia `docs/migration/v2.3-claude-code.md`.
+
+### Alterado
+- `project-warmup` documenta os dois runtimes (no Claude Code, `init-workspace` usa o plugin instalado, sem rede).
+- Versão do pacote/plugin: `2.3.0`.
+
 ## [2.2.0] — 2026-11-30
 
 ### Alterado

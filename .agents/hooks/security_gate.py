@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Antigravity PreToolUse hook — gate determinístico de segurança (v2.2, stdlib pura).
+"""PreToolUse hook (Antigravity + Claude Code) — gate determinístico de segurança (v2.2, stdlib pura).
 
 Responsabilidades:
   1. Segredos/credenciais e bypass TLS em comandos, escritas de arquivo e chamadas MCP.
@@ -7,9 +7,12 @@ Responsabilidades:
   3. Fronteiras do modo `auto` (`execution.auto_mode_boundaries` em .agents/config.json):
      escrita em produção, `git push`, operações destrutivas e orçamento de tool calls por SPEC.
   4. Escopos de escrita por agente (`agents.write_scopes`) quando a identidade do agente é conhecida
-     (variável `ANALYTICS_AGENT_ROLE` ou campo `agentName` do payload).
+     (variável `ANALYTICS_AGENT_ROLE`, campo `agentName` do Antigravity ou `agent_type` do Claude Code).
 
-Modo Dual (workspace template ou Plugin Global via PLUGIN_ROOT/PLUGIN_DATA). Precedência da política:
+Runtimes: o payload do Claude Code (`tool_name`/`tool_input`) é normalizado por `.agents/lib/runtime_adapter.py`
+para o vocabulário interno; no Claude Code, `allow` não emite decisão (preserva os prompts de permissão do usuário).
+
+Modo Dual (workspace template ou Plugin Global via PLUGIN_ROOT/PLUGIN_DATA ou CLAUDE_PLUGIN_ROOT/CLAUDE_PLUGIN_DATA). Precedência da política:
   1. <workspace>/ops/governance/policy.json
   2. <PLUGIN_ROOT>/ops/governance/policy.json
   3. caminhos relativos ao script
@@ -22,13 +25,26 @@ from __future__ import annotations
 import datetime as dt
 import fnmatch
 import json
-import os
 import re
 import sys
 from pathlib import Path
 
 DECISION_RANK = {"allow": 0, "force_ask": 1, "deny": 2}
 
+
+
+def _runtime():
+    """Carrega `.agents/lib/runtime_adapter.py` (Antigravity + Claude Code)."""
+    import importlib.util
+
+    path = Path(__file__).resolve().parent.parent / "lib" / "runtime_adapter.py"
+    spec = importlib.util.spec_from_file_location("aa_runtime_adapter", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+RT = _runtime()
 
 def _org_overlay():
     """Carrega `.agents/lib/org_overlay.py` (ou `<plugin>/lib/`); ausente => apenas padrões do projeto."""
@@ -46,25 +62,21 @@ def _org_overlay():
 
 
 def resolve_workspace_root(payload: dict) -> Path:
-    workspace_paths = payload.get("workspacePaths") or []
-    if workspace_paths:
-        return Path(workspace_paths[0])
-    return Path(__file__).resolve().parents[2]
+    return RT.workspace_root(payload, Path(__file__).resolve().parents[2])
 
 
 def resolve_plugin_root() -> Path | None:
-    raw = os.environ.get("PLUGIN_ROOT", "").strip()
-    return Path(raw) if raw else None
+    return RT.plugin_root()
 
 
 def resolve_telemetry_path(workspace_root: Path) -> Path:
     ws_tel_dir = workspace_root / "ops" / "telemetry"
     if ws_tel_dir.exists():
         return ws_tel_dir / "events.jsonl"
-    plugin_data = os.environ.get("PLUGIN_DATA", "").strip()
+    plugin_data = RT.plugin_data()
     if plugin_data:
-        return Path(plugin_data) / "telemetry" / "events.jsonl"
-    plugin_root = resolve_plugin_root()
+        return plugin_data / "telemetry" / "events.jsonl"
+    plugin_root = RT.plugin_root()
     if plugin_root:
         return plugin_root / "ops" / "telemetry" / "events.jsonl"
     return ws_tel_dir / "events.jsonl"
@@ -137,13 +149,14 @@ def find_active_auto_spec(workspace_root: Path) -> dict | None:
 def record_gate_event(workspace_root: Path, payload: dict, decision: str, rule_id: str, reason: str) -> None:
     events_path = resolve_telemetry_path(workspace_root)
     events_path.parent.mkdir(parents=True, exist_ok=True)
-    tool_call = payload.get("toolCall") or {}
+    tool_call = RT.normalize_tool_call(payload)
     event = {
         "timestampUtc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "eventType": "PRE_TOOL_GATE",
-        "conversationId": payload.get("conversationId", ""),
+        "conversationId": RT.conversation_id(payload),
         "stepIdx": payload.get("stepIdx"),
-        "modelName": payload.get("modelName", ""),
+        "modelName": RT.model_name(payload),
+        "agent": RT.agent_identity(payload),
         "toolName": tool_call.get("name", ""),
         "decision": decision,
         "ruleId": rule_id,
@@ -341,11 +354,11 @@ def _worst(*results: tuple[str, str, str]) -> tuple[str, str, str]:
 
 
 def evaluate(payload: dict, workspace_root: Path, policy: dict, config: dict) -> tuple[str, str, str]:
-    tool_call = payload.get("toolCall") or {}
+    tool_call = RT.normalize_tool_call(payload)
     tool_name = str(tool_call.get("name", ""))
     args = tool_call.get("args") or {}
 
-    agent = os.environ.get("ANALYTICS_AGENT_ROLE", "").strip() or str(payload.get("agentName", "") or "")
+    agent = RT.agent_identity(payload)
     if tool_name == "run_command":
         cmd = str(args.get("CommandLine", ""))
         base = _worst(evaluate_command(cmd, policy), evaluate_fsm_command(cmd, policy, agent))
@@ -380,10 +393,9 @@ def main() -> None:
     if decision != "allow":
         record_gate_event(workspace_root, payload, decision, rule_id, reason)
 
-    output = {"decision": decision}
-    if decision != "allow":
-        output["reason"] = f"[{rule_id}] {reason}"
-    sys.stdout.write(json.dumps(output, ensure_ascii=False))
+    output = RT.pretool_output(payload, decision, f"[{rule_id}] {reason}")
+    if output is not None:
+        sys.stdout.write(json.dumps(output, ensure_ascii=False))
 
 
 if __name__ == "__main__":

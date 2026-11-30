@@ -123,6 +123,34 @@
       "data-engineer": "flash",
       "analytics-bi-engineer": "flash",
       "mlops-engineer": "flash"
+    },
+    "providers": {
+      "antigravity": {
+        "description": "Tiers nativos do Google Antigravity (frontmatter `model`, `gemini4_model`, `escalation_model` dos agentes).",
+        "tiers": {
+          "pro": "pro",
+          "flash": "flash"
+        }
+      },
+      "anthropic": {
+        "description": "Claude Code: aliases de modelo (resolvem para a versão mais recente de cada família) e esforço de raciocínio por agente. Fonte usada por claude_code_agents.py para gerar .agents/claude-code/agents/.",
+        "tiers": {
+          "pro": {
+            "model": "opus",
+            "effort": "high"
+          },
+          "flash": {
+            "model": "sonnet",
+            "effort": "medium"
+          }
+        },
+        "escalation": {
+          "model": "fable",
+          "effort": "high",
+          "when": "circuit breaker de fase ou de revisão atingido, mediante decisão humana"
+        },
+        "agent_overrides": {}
+      }
     }
   },
   "agents": {

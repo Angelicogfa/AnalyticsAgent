@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-Harness agêntico nativo para **Google Antigravity** (compatível com Claude Code), estruturado como repositório
+Harness agêntico para **Google Antigravity** e **Claude Code** (plugin instalável, sem clonar o repositório), estruturado como repositório
 template para **Produtos de Dados** (Python `src`-layout + `uv`, Cookiecutter Data Science v2, ODCS v3.x e Power BI
 `.pbip`/TMDL/PBIR) em **Microsoft Fabric** e **AWS**.
 
@@ -70,6 +70,9 @@ no payload). A garantia de que um executor não altera testes vem da trava SHA-2
 ```text
 AnalyticsAgent/
 ├── AGENTS.md                         # Regras raiz P0 (AGENTS.md + rules consolidados < 24 KB)
+├── CLAUDE.md                         # Claude Code: importa AGENTS.md + .agents/rules/
+├── .claude-plugin/                   # Claude Code: plugin.json + marketplace.json (analytics-agent, analytics-agent-mcp)
+├── agents/                           # Claude Code: 7 subagentes GERADOS de .agents/agents/ (modelo/effort Anthropic)
 ├── CHANGELOG.md                      # Histórico de versões (v1 → v2.2)
 ├── docs/migration/                   # Análise de pressupostos e ajustes da migração
 ├── .agents/
@@ -81,6 +84,8 @@ AnalyticsAgent/
 │   ├── rules/                        # 00-core-governance · 01-statistical-and-data-rigor · 02-mcp-auth-and-tls-runtime
 │   ├── skills/                       # Skills sob demanda (inclui lgpd-privacy-compliance, bdd-test-scaffolding…)
 │   ├── hooks.json + hooks/           # security_gate.py, telemetry_logger.py, session_bootstrap.py, stop_gate.py
+│   ├── claude-code/                  # hooks.json do Claude Code + build_agents.py (gerador dos subagentes)
+│   ├── lib/runtime_adapter.py        # Normaliza payloads Antigravity ⇄ Claude Code para os mesmos hooks
 │   ├── workflows/                    # data_task_orchestrator.py (FSM), spec_cli.py (SSOT), validate_plan.py,
 │   │                                 # phased_workflow.py (run_workflow), workflow.json
 │   └── plugins/multicloud-mcp-connectors/
@@ -102,7 +107,42 @@ AnalyticsAgent/
 
 ## 4. Quick Start
 
-### Modo A — Plugin Global (sem copiar `.agents/` para cada projeto)
+### Claude Code — Plugin (sem clonar o repositório)
+Este repositório é também um **marketplace de plugins do Claude Code**. Em qualquer projeto novo:
+```bash
+claude plugin marketplace add Angelicogfa/AnalyticsAgent        # uma vez por máquina (ou /plugin marketplace add …)
+claude plugin install analytics-agent@analyticsagent             # harness: 7 subagentes, skills, FSM e hooks
+claude plugin install analytics-agent-mcp@analyticsagent         # opcional: MCPs Fabric, AWS e Power BI
+```
+Dentro do projeto, na sessão do Claude Code:
+1. `/analytics-agent:project-warmup` — cria `specs/`, `contracts/`, `knowledge/`, `src/data_products/` e `tests/` (sem copiar `.agents/`).
+2. Descreva a demanda; o Intake/Triagem segue as regras P0 injetadas pelo hook `SessionStart`.
+3. `/analytics-agent:run-spec SPEC-2026-002` — conduz compilação → revisão crítica → Spec Lock (humano) → fases, despachando
+   os subagentes `analytics-agent:<papel>` conforme a FSM. Acrescente `execute` para seguir após o Spec Lock.
+
+Atualização: `claude plugin marketplace update analyticsagent && claude plugin update analytics-agent@analyticsagent`.
+Para padronizar num repositório de equipe, versione em `.claude/settings.json`:
+```json
+{
+  "extraKnownMarketplaces": { "analyticsagent": { "source": { "source": "github", "repo": "Angelicogfa/AnalyticsAgent" } } },
+  "enabledPlugins": { "analytics-agent@analyticsagent": true }
+}
+```
+(Cada pessoa ainda confirma a instalação uma vez por clone.)
+No próprio clone deste template, rode `claude --plugin-dir .` (o `CLAUDE.md` importa o `AGENTS.md` e as regras).
+
+**Modelos por agente** (`config.json → model_tiering.providers.anthropic`, aliases que acompanham a versão mais recente):
+
+| Agente | Tier | Claude Code | Effort |
+| :--- | :---: | :---: | :---: |
+| `orchestrator-architect`, `governance-critic`, `data-scientist` | `pro` | `opus` | `high` |
+| `knowledge-researcher`, `data-engineer`, `analytics-bi-engineer`, `mlops-engineer` | `flash` | `sonnet` | `medium` |
+| Escalonamento após circuit breaker (decisão humana) | — | `fable` | `high` |
+
+Para mudar, edite o tier ou `agent_overrides` e regenere: `python .agents/claude-code/build_agents.py`
+(a CI falha se `agents/` divergir). Detalhes em [`docs/migration/v2.3-claude-code.md`](./docs/migration/v2.3-claude-code.md).
+
+### Modo A — Plugin Global do Antigravity (sem copiar `.agents/` para cada projeto)
 ```bash
 uvx --python 3.12 --from git+https://github.com/Angelicogfa/AnalyticsAgent analytics-agent-warmup install
 uvx --python 3.12 --from git+https://github.com/Angelicogfa/AnalyticsAgent analytics-agent-warmup init-workspace --workspace .
@@ -221,7 +261,7 @@ substitui `%magic`/`!shell` por comentários. A contagem de linhas é preservada
 
 | Componente | Linux | macOS | Windows |
 | :--- | :---: | :---: | :---: |
-| Hooks e workflows (stdlib, Python 3.11/3.12) | ✅ | ✅ | ✅ |
+| Hooks e workflows (stdlib, Python 3.11/3.12) | ✅ | ✅ | ✅ (Claude Code invoca `python3`: garanta o executável no PATH) |
 | FSM / `spec_cli.py` / `validate_plan.py` | ✅ | ✅ | ✅ (comandos com `shell=False`; use `python`/`uv run`) |
 | `verify_notebook.py` (`nbclient` + `ipykernel`) | ✅ | ✅ | ✅ (kernel `python3` registrado no venv) |
 | MCPs Fabric/AWS/Power BI | ✅ | ✅ | ✅ (Power BI Desktop MCP somente no Windows) |

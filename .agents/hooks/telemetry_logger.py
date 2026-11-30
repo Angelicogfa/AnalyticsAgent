@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Antigravity PostToolUse hook (Modo Dual: grava em ops/telemetry do workspace ou PLUGIN_DATA).
+"""PostToolUse hook (Antigravity + Claude Code; grava em ops/telemetry do workspace ou PLUGIN_DATA/CLAUDE_PLUGIN_DATA).
 
 v2.2: associa o evento às SPECs em execução (`specIds`) e incrementa `tool_calls` em `budget.json` de cada SPEC
 `auto` em execução (atribuição conservadora), permitindo ao `security_gate.py` aplicar `max_tool_calls_per_spec`.
@@ -10,28 +10,37 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import os
 import sys
 from pathlib import Path
 
 
+def _runtime():
+    """Carrega `.agents/lib/runtime_adapter.py` (Antigravity + Claude Code)."""
+    import importlib.util
+
+    path = Path(__file__).resolve().parent.parent / "lib" / "runtime_adapter.py"
+    spec = importlib.util.spec_from_file_location("aa_runtime_adapter", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+RT = _runtime()
+
 def resolve_workspace_root(payload: dict) -> Path:
-    workspace_paths = payload.get("workspacePaths") or []
-    if workspace_paths:
-        return Path(workspace_paths[0])
-    return Path(__file__).resolve().parents[2]
+    return RT.workspace_root(payload, Path(__file__).resolve().parents[2])
 
 
 def resolve_telemetry_path(workspace_root: Path) -> Path:
     ws_tel_dir = workspace_root / "ops" / "telemetry"
     if ws_tel_dir.exists():
         return ws_tel_dir / "events.jsonl"
-    plugin_data = os.environ.get("PLUGIN_DATA", "").strip()
+    plugin_data = RT.plugin_data()
     if plugin_data:
-        return Path(plugin_data) / "telemetry" / "events.jsonl"
-    plugin_root = os.environ.get("PLUGIN_ROOT", "").strip()
+        return plugin_data / "telemetry" / "events.jsonl"
+    plugin_root = RT.plugin_root()
     if plugin_root:
-        return Path(plugin_root) / "ops" / "telemetry" / "events.jsonl"
+        return plugin_root / "ops" / "telemetry" / "events.jsonl"
     return ws_tel_dir / "events.jsonl"
 
 
@@ -76,12 +85,15 @@ def summarize_args(tool_name: str, args: dict) -> dict:
         }
     if tool_name in {"read_file", "write_file", "edit_file"}:
         return {"path": str(args.get("Path", ""))[:180]}
-    if tool_name in {"invoke_subagent", "run_workflow"}:
+    if tool_name in {"invoke_subagent", "run_workflow", "Agent", "Task"}:
+        # Antigravity: Role/Model/TypeName; Claude Code (Agent/Task): subagent_type/model/description
         return {
-            "role": args.get("Role") or args.get("Description") or "",
-            "model": args.get("Model") or "",
-            "typeName": args.get("TypeName") or "",
+            "role": args.get("Role") or args.get("subagent_type") or args.get("Description") or args.get("description") or "",
+            "model": args.get("Model") or args.get("model") or "",
+            "typeName": args.get("TypeName") or args.get("subagent_type") or "",
         }
+    if tool_name == "call_mcp_tool":
+        return {"server": str(args.get("ServerName", "")), "tool": str(args.get("ToolName", ""))}
     return {"argKeys": sorted(list(args.keys()))[:10]}
 
 
@@ -97,10 +109,10 @@ def main() -> None:
         events_path = resolve_telemetry_path(workspace_root)
         events_path.parent.mkdir(parents=True, exist_ok=True)
 
-        tool_call = payload.get("toolCall") or {}
+        tool_call = RT.normalize_tool_call(payload)
         tool_name = str(tool_call.get("name", "unknown"))
         args = tool_call.get("args") or {}
-        error = payload.get("error", "")
+        error = RT.tool_error(payload)
 
         running = find_in_progress_specs(workspace_root)
         for state_file, state in running:
@@ -112,9 +124,10 @@ def main() -> None:
             "specIds": spec_ids,
             "timestampUtc": dt.datetime.now(dt.timezone.utc).isoformat(),
             "eventType": "POST_TOOL_USE",
-            "conversationId": payload.get("conversationId", ""),
+            "conversationId": RT.conversation_id(payload),
+            "agent": RT.agent_identity(payload),
             "stepIdx": payload.get("stepIdx"),
-            "modelName": payload.get("modelName", ""),
+            "modelName": RT.model_name(payload),
             "toolId": tool_call.get("id", ""),
             "toolName": tool_name,
             "status": "ERROR" if error else "OK",
