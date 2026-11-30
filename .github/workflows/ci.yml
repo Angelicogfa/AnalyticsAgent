@@ -28,16 +28,29 @@ jobs:
         run: uv sync --group dev --python 3.12
 
       - name: Lint Python code (ruff)
-        run: uv run ruff check src tests .agents
+        run: uv run ruff check src tests .agents ops scripts
 
       - name: Run harness & data product tests (pytest)
         run: uv run pytest
 
-      - name: Validate internal & active SPECs
+      - name: Repository hygiene gate (zero orphan references, 7 agents, context budget)
+        run: uv run python ops/check_repo_hygiene.py
+
+      - name: Validate active SPECs (plan.json schema/semantics + SSOT)
         run: |
-          for spec in specs/internal/*.md specs/active/*.md; do
-            [ -e "$spec" ] || continue
-            uv run .agents/skills/spec-lifecycle/scripts/spec_cli.py validate --spec "$spec"
+          for dir in specs/active/*/; do
+            [ -f "$dir/plan.json" ] || continue
+            id=$(basename "$dir")
+            uv run python .agents/workflows/validate_plan.py "$dir/plan.json"
+            uv run python .agents/workflows/spec_cli.py sync --spec-id "$id" --check
+          done
+
+      - name: Validate Golden SPECs
+        run: |
+          for plan in tests/evals/golden_specs/*.plan.json; do
+            spec="${plan%.plan.json}.md"
+            uv run python .agents/workflows/validate_plan.py "$plan"
+            uv run python .agents/workflows/spec_cli.py sync --spec-path "$spec" --plan-path "$plan" --check
           done
 
       - name: Run PBIP / TMDL / PBIR performance pre-check

@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""Auditor estático (AST + padrões) de data leakage, reprodutibilidade e conformidade TLS em src/data_products/science/."""
+"""Auditor estático (AST + padrões) de data leakage, reprodutibilidade e conformidade TLS.
+
+Aceita diretórios (varre `*.py` e `*.ipynb`) ou arquivos individuais. Para notebooks (stdlib `json`):
+  * lê apenas células `code`;
+  * ignora células iniciadas por cell magics não-Python (`%%sql`, `%%bash`, `%%sh`, `%%markdown`, `%%html`,
+    `%%writefile`, ...);
+  * substitui line magics/shell escapes (`%...`, `!...`) por `# [magic-stripped]`, preservando o número de linhas
+    e o mapa `linha_global -> (cell_index, cell_line)` antes do `ast.parse()` — sem `SyntaxError` espúrio.
+"""
 
 from __future__ import annotations
 
@@ -21,8 +29,60 @@ def has_unverified_tls_call(tree: ast.AST) -> bool:
     return False
 
 
+NON_PYTHON_CELL_MAGICS = (
+    "%%sql", "%%bash", "%%sh", "%%markdown", "%%html", "%%writefile", "%%script", "%%javascript", "%%js",
+    "%%latex", "%%svg", "%%perl", "%%ruby", "%%cmd", "%%powershell",
+)
+MAGIC_LINE_RX = re.compile(r"^(\s*)([%!].*)$")
+
+
+def sanitize_notebook(path: Path) -> tuple[str, list[tuple[int, int]]]:
+    """Concatena células de código sanitizadas e devolve (fonte, mapa linha_global -> (cell_index, cell_line))."""
+    nb = json.loads(path.read_text(encoding="utf-8"))
+    out_lines: list[str] = []
+    line_map: list[tuple[int, int]] = []
+    for cidx, cell in enumerate(nb.get("cells", [])):
+        if cell.get("cell_type") != "code":
+            continue
+        src = cell.get("source", "")
+        src = "".join(src) if isinstance(src, list) else str(src)
+        lines = src.splitlines() or [""]
+        first = lines[0].strip()
+        skip_cell = first.startswith("%%") and (
+            first.split()[0] in NON_PYTHON_CELL_MAGICS or not first.startswith(("%%time", "%%timeit", "%%capture"))
+        )
+        for lidx, line in enumerate(lines, start=1):
+            if skip_cell:
+                out_lines.append("# [magic-stripped]")
+            else:
+                m = MAGIC_LINE_RX.match(line)
+                if m:
+                    out_lines.append(f"{m.group(1)}pass  # [magic-stripped]" if m.group(1) else "# [magic-stripped]")
+                else:
+                    out_lines.append(line)
+            line_map.append((cidx, lidx))
+        out_lines.append("")  # separador entre células
+        line_map.append((cidx, len(lines) + 1))
+    return "\n".join(out_lines) + "\n", line_map
+
+
+def _locate(text: str, pos: int, line_map: list[tuple[int, int]] | None) -> dict:
+    line = text.count("\n", 0, pos) + 1
+    if line_map and 0 < line <= len(line_map):
+        cidx, cline = line_map[line - 1]
+        return {"line": line, "cell_index": cidx, "cell_line": cline}
+    return {"line": line}
+
+
 def inspect_python_file(path: Path) -> list[dict]:
-    text = path.read_text(encoding="utf-8", errors="ignore")
+    line_map: list[tuple[int, int]] | None = None
+    if path.suffix == ".ipynb":
+        try:
+            text, line_map = sanitize_notebook(path)
+        except (OSError, json.JSONDecodeError) as exc:
+            return [{"severity": "BLOCKER", "ruleId": "NB-INVALID-JSON", "file": str(path), "message": str(exc)}]
+    else:
+        text = path.read_text(encoding="utf-8", errors="ignore")
     findings: list[dict] = []
     rel = str(path)
 
@@ -35,6 +95,7 @@ def inspect_python_file(path: Path) -> list[dict]:
                 "ruleId": "ML-LEAK-FIT-BEFORE-SPLIT",
                 "file": rel,
                 "message": "Chamada `.fit_transform()` detectada antes de `train_test_split()`. Encapsule em sklearn.pipeline.Pipeline após o split.",
+                **_locate(text, fit_match.start(), line_map),
             }
         )
 
@@ -68,16 +129,20 @@ def inspect_python_file(path: Path) -> list[dict]:
                     "severity": "BLOCKER",
                     "ruleId": "ML-TLS-BYPASS",
                     "file": rel,
-                    "message": "Chamada HTTP com desativação de verificação TLS bloqueada pela RULE-05.",
+                    "message": "Chamada HTTP com desativação de verificação TLS bloqueada pela RULE-02.",
                 }
             )
     except SyntaxError as exc:
+        loc = {}
+        if line_map and exc.lineno and 0 < exc.lineno <= len(line_map):
+            loc = {"cell_index": line_map[exc.lineno - 1][0], "cell_line": line_map[exc.lineno - 1][1]}
         findings.append(
             {
                 "severity": "BLOCKER",
                 "ruleId": "ML-SYNTAX-ERROR",
                 "file": rel,
                 "message": f"Erro de sintaxe Python: {exc}",
+                **loc,
             }
         )
 
@@ -86,16 +151,25 @@ def inspect_python_file(path: Path) -> list[dict]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Detector estático de data leakage e reprodutibilidade ML.")
-    parser.add_argument("--path", required=True)
-    parser.add_argument("--output", required=True)
+    parser.add_argument("path_pos", nargs="?", default="", help="Arquivo .py/.ipynb ou diretório")
+    parser.add_argument("--path", default="")
+    parser.add_argument("--output", default="", help="Relatório JSON (opcional)")
     args = parser.parse_args()
 
-    target = Path(args.path)
+    if not (args.path or args.path_pos):
+        parser.error("informe o caminho (posicional ou --path)")
+    target = Path(args.path or args.path_pos)
     if not target.exists():
-        print(f"Erro: diretório não encontrado: {target}", file=sys.stderr)
+        print(f"Erro: caminho não encontrado: {target}", file=sys.stderr)
         return 1
 
-    py_files = [p for p in target.rglob("*.py") if "__pycache__" not in p.parts]
+    if target.is_file():
+        py_files = [target]
+    else:
+        py_files = [
+            p for p in sorted(target.rglob("*"))
+            if p.suffix in {".py", ".ipynb"} and "__pycache__" not in p.parts and ".ipynb_checkpoints" not in p.parts
+        ]
     findings: list[dict] = []
     for pf in py_files:
         findings.extend(inspect_python_file(pf))
@@ -110,10 +184,14 @@ def main() -> int:
         "counts": {"BLOCKER": blockers, "MAJOR": majors},
         "findings": findings,
     }
-    out = Path(args.output)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Auditoria ML leakage gravada em: {out} (passed={report['passed']}, blockers={blockers}, majors={majors})")
+    if args.output:
+        out = Path(args.output)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"Auditoria ML leakage gravada em: {out} (passed={report['passed']}, blockers={blockers}, majors={majors})")
+    else:
+        print(json.dumps({"passed": report["passed"], "counts": report["counts"], "findings": findings},
+                         ensure_ascii=False))
     return 0 if report["passed"] else 1
 
 

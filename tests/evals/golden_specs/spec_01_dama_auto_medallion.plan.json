@@ -1,0 +1,206 @@
+{
+  "schema_version": "2.2",
+  "spec_id": "SPEC-2026-901",
+  "title": "Golden 01 — Pipeline Medallion de pedidos em modo auto",
+  "status": "DRAFT",
+  "methodology": "dama-dmbok",
+  "execution_mode": "auto",
+  "ceremony": "standard",
+  "default_ds_deliverable_format": "notebook",
+  "lgpd_enabled": false,
+  "intake_summary": {
+    "clarification_rounds": 0,
+    "assumptions": [
+      "Origem em S3 particionada por dt_ref."
+    ]
+  },
+  "triage_assessment": {
+    "modifies_existing_artifact_only": false,
+    "no_odcs_contract_breaking_change": true,
+    "no_new_ml_model_or_gold_table": false,
+    "creates_new_data_product": true,
+    "changes_gold_schema_or_kpi_formula": true,
+    "involves_statistical_modeling_or_ml": false,
+    "crosses_multiple_domains": false,
+    "rationale": "Cria novo pipeline Bronze→Silver→Gold e nova tabela Gold de pedidos."
+  },
+  "methodology_coverage": [
+    {
+      "domain": "Data Governance",
+      "status": "APPLICABLE",
+      "justification": "Gates automáticos com revisão do governance-critic em cada fase."
+    },
+    {
+      "domain": "Data Architecture",
+      "status": "APPLICABLE",
+      "justification": "Fronteiras Bronze/Silver/Gold (P1)."
+    },
+    {
+      "domain": "Data Modeling & Design",
+      "status": "APPLICABLE",
+      "justification": "Contrato ODCS da Gold (P2)."
+    },
+    {
+      "domain": "Data Storage & Operations",
+      "status": "APPLICABLE",
+      "justification": "Medallion idempotente."
+    },
+    {
+      "domain": "Data Security",
+      "status": "APPLICABLE",
+      "justification": "security_gate.py (modo auto com HITL para produção)."
+    },
+    {
+      "domain": "Data Integration & Interoperability",
+      "status": "APPLICABLE",
+      "justification": "Ingestão incremental (P1)."
+    },
+    {
+      "domain": "Document & Content Management",
+      "status": "N/A",
+      "justification": "Fora do escopo desta demanda."
+    },
+    {
+      "domain": "Reference & Master Data",
+      "status": "N/A",
+      "justification": "Fora do escopo desta demanda."
+    },
+    {
+      "domain": "Data Warehousing & BI",
+      "status": "N/A",
+      "justification": "Fora do escopo desta demanda."
+    },
+    {
+      "domain": "Metadata Management",
+      "status": "N/A",
+      "justification": "Fora do escopo desta demanda."
+    },
+    {
+      "domain": "Data Quality",
+      "status": "APPLICABLE",
+      "justification": "validate_odcs + pytest."
+    }
+  ],
+  "adrs": [],
+  "phases": [
+    {
+      "phase_id": "P1",
+      "name": "Bronze e Silver de pedidos",
+      "methodology_domains": [
+        "Data Architecture",
+        "Data Integration & Interoperability",
+        "Data Storage & Operations",
+        "Data Security"
+      ],
+      "handles_personal_data": false,
+      "deliverable_format": "sql_pipeline",
+      "gate_mode": "auto",
+      "max_phase_retries": 2,
+      "tasks": [
+        {
+          "id": "P1-T1",
+          "title": "Ingestão incremental Bronze de pedidos",
+          "owner_agent": "data-engineer",
+          "skills": [
+            "ingestion-contracts"
+          ],
+          "methodology_domain": "Data Integration & Interoperability",
+          "depends_on": [],
+          "artifacts_out": [
+            "src/data_products/engineering/orders/bronze.py"
+          ],
+          "verification_cmd": "uv run pytest tests/unit -q -k orders_bronze",
+          "definition_of_done": "Ingestão incremental por dt_ref sem duplicidades."
+        },
+        {
+          "id": "P1-T2",
+          "title": "Silver deduplicada e tipada",
+          "owner_agent": "data-engineer",
+          "skills": [
+            "medallion-pipeline-scaffolder"
+          ],
+          "methodology_domain": "Data Storage & Operations",
+          "depends_on": [
+            "P1-T1"
+          ],
+          "artifacts_out": [
+            "src/data_products/engineering/orders/silver.py"
+          ],
+          "verification_cmd": "uv run pytest tests/unit -q -k orders_silver",
+          "definition_of_done": "MERGE idempotente e tipos conforme contrato."
+        }
+      ],
+      "test_scenarios": [
+        {
+          "id": "TS-P1-01",
+          "status": "accepted",
+          "type": "data_invariant",
+          "given": "Dois carregamentos do mesmo dt_ref",
+          "when": "A Silver é reprocessada",
+          "then": "Nenhuma chave order_id duplicada",
+          "mapped_test_file": "tests/phase_p1/test_orders_silver.py::test_no_duplicate_keys"
+        }
+      ],
+      "validation_flow": {
+        "base_checks": [
+          "uv run pytest tests/unit -q"
+        ],
+        "run_accepted_scenarios_only": true,
+        "run_prior_phase_regression": false,
+        "require_critic_review": true
+      }
+    },
+    {
+      "phase_id": "P2",
+      "name": "Gold de pedidos com contrato",
+      "methodology_domains": [
+        "Data Modeling & Design",
+        "Data Quality",
+        "Data Governance"
+      ],
+      "handles_personal_data": false,
+      "deliverable_format": "sql_pipeline",
+      "gate_mode": "auto",
+      "max_phase_retries": 2,
+      "tasks": [
+        {
+          "id": "P2-T1",
+          "title": "Tabela Gold fct_orders e contrato ODCS",
+          "owner_agent": "data-engineer",
+          "skills": [
+            "odcs-contract-validator"
+          ],
+          "methodology_domain": "Data Modeling & Design",
+          "depends_on": [
+            "P1-T2"
+          ],
+          "artifacts_out": [
+            "contracts/orders-gold_fct_orders.odcs.yaml",
+            "src/data_products/engineering/orders/gold.py"
+          ],
+          "verification_cmd": "uv run python .agents/skills/odcs-contract-validator/scripts/validate_odcs.py contracts/orders-gold_fct_orders.odcs.yaml",
+          "definition_of_done": "Contrato ODCS sem blockers e Gold particionada por dt_ref."
+        }
+      ],
+      "test_scenarios": [
+        {
+          "id": "TS-P2-01",
+          "status": "suggested",
+          "type": "semantic_reconciliation",
+          "given": "Gold e Silver do mesmo dt_ref",
+          "when": "Totais de controle são comparados",
+          "then": "Divergência de valor total = 0%"
+        }
+      ],
+      "validation_flow": {
+        "base_checks": [
+          "uv run python .agents/skills/odcs-contract-validator/scripts/validate_odcs.py contracts/orders-gold_fct_orders.odcs.yaml",
+          "uv run pytest tests/unit -q"
+        ],
+        "run_accepted_scenarios_only": true,
+        "run_prior_phase_regression": true,
+        "require_critic_review": true
+      }
+    }
+  ]
+}

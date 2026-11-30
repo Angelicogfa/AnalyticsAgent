@@ -1,0 +1,284 @@
+{
+  "schema_version": "2.2",
+  "spec_id": "SPEC-2026-001",
+  "title": "Predição de Churn B2B com Feature Store Cross-Cloud (AWS → Fabric)",
+  "status": "DRAFT",
+  "methodology": "dama-dmbok",
+  "execution_mode": "stepped",
+  "ceremony": "standard",
+  "default_ds_deliverable_format": "notebook",
+  "lgpd_enabled": true,
+  "intake_summary": {
+    "clarification_rounds": 1,
+    "assumptions": [
+      "Janela de observação de 90 dias e performance de 60 dias (t, t+60].",
+      "Base legal LGPD: legítimo interesse (Art. 7º, IX) — confirmada pelo DPO no Clarification Gate."
+    ]
+  },
+  "triage_assessment": {
+    "modifies_existing_artifact_only": false,
+    "no_odcs_contract_breaking_change": true,
+    "no_new_ml_model_or_gold_table": false,
+    "creates_new_data_product": true,
+    "changes_gold_schema_or_kpi_formula": true,
+    "involves_statistical_modeling_or_ml": true,
+    "crosses_multiple_domains": true,
+    "rationale": "Novo produto de dados (feature table + escores Gold) com modelo preditivo, PII (cnpj/e-mail) e três domínios."
+  },
+  "methodology_coverage": [
+    {
+      "domain": "Data Governance",
+      "status": "APPLICABLE",
+      "justification": "Spec Lock, gates por fase e governance-critic."
+    },
+    {
+      "domain": "Data Architecture",
+      "status": "APPLICABLE",
+      "justification": "Shortcut OneLake → S3 e fronteiras AWS/Fabric em P1."
+    },
+    {
+      "domain": "Data Modeling & Design",
+      "status": "APPLICABLE",
+      "justification": "Contratos ODCS v3 de silver_usage_monthly e gold_churn_features."
+    },
+    {
+      "domain": "Data Storage & Operations",
+      "status": "APPLICABLE",
+      "justification": "Pipelines Medallion idempotentes (P1)."
+    },
+    {
+      "domain": "Data Security",
+      "status": "APPLICABLE",
+      "justification": "security_gate.py + módulo LGPD (pseudonimização de cnpj/e-mail)."
+    },
+    {
+      "domain": "Data Integration & Interoperability",
+      "status": "APPLICABLE",
+      "justification": "Ingestão AWS Glue/Iceberg via OneLake Shortcut."
+    },
+    {
+      "domain": "Document & Content Management",
+      "status": "APPLICABLE",
+      "justification": "research_notes.md e notebook narrativo (P2)."
+    },
+    {
+      "domain": "Reference & Master Data",
+      "status": "N/A",
+      "justification": "Fora do escopo desta demanda."
+    },
+    {
+      "domain": "Data Warehousing & BI",
+      "status": "APPLICABLE",
+      "justification": "Escores Gold reconciliados para Direct Lake (P3)."
+    },
+    {
+      "domain": "Metadata Management",
+      "status": "APPLICABLE",
+      "justification": "Linhagem Bronze→Gold e citações KB-NNN."
+    },
+    {
+      "domain": "Data Quality",
+      "status": "APPLICABLE",
+      "justification": "validate_odcs, check_leakage, verify_notebook e reconciliação."
+    }
+  ],
+  "adrs": [
+    {
+      "id": "ADR-001",
+      "decision": "P2 em Jupyter Notebook (.ipynb) e produtização posterior pelo mlops-engineer",
+      "rationale": "Auditabilidade narrativa da modelagem com execução determinística em kernel limpo.",
+      "alternatives_rejected": [
+        "Script .py direto em src/",
+        "Notebook sem verificação"
+      ]
+    },
+    {
+      "id": "ADR-002",
+      "decision": "OneLake Shortcut para S3 em vez de cópia Bronze AWS → Azure",
+      "rationale": "Evita duplicação e mantém fonte única da camada Silver na AWS.",
+      "alternatives_rejected": [
+        "Data Pipeline de cópia bruta"
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "phase_id": "P1",
+      "name": "Ingestão cross-cloud e feature table",
+      "methodology_domains": [
+        "Data Architecture",
+        "Data Integration & Interoperability",
+        "Data Modeling & Design",
+        "Data Storage & Operations",
+        "Data Security"
+      ],
+      "handles_personal_data": true,
+      "deliverable_format": "sql_pipeline",
+      "gate_mode": "human_checkpoint",
+      "max_phase_retries": 2,
+      "tasks": [
+        {
+          "id": "P1-T1",
+          "title": "Contrato ODCS e ingestão de uso mensal via Shortcut",
+          "owner_agent": "data-engineer",
+          "skills": [
+            "ingestion-contracts",
+            "odcs-contract-validator"
+          ],
+          "methodology_domain": "Data Integration & Interoperability",
+          "depends_on": [],
+          "artifacts_out": [
+            "contracts/churn-silver_usage_monthly.odcs.yaml",
+            "src/data_products/engineering/churn/usage_monthly.py"
+          ],
+          "verification_cmd": "uv run python .agents/skills/odcs-contract-validator/scripts/validate_odcs.py contracts/churn-silver_usage_monthly.odcs.yaml --check-pii",
+          "definition_of_done": "Contrato ODCS válido com --check-pii e pipeline idempotente."
+        },
+        {
+          "id": "P1-T2",
+          "title": "Feature table gold_churn_features pseudonimizada",
+          "owner_agent": "data-engineer",
+          "skills": [
+            "medallion-pipeline-scaffolder"
+          ],
+          "methodology_domain": "Data Modeling & Design",
+          "depends_on": [
+            "P1-T1"
+          ],
+          "artifacts_out": [
+            "contracts/churn-gold_churn_features.odcs.yaml",
+            "src/data_products/engineering/churn/features.py"
+          ],
+          "verification_cmd": "uv run python .agents/skills/odcs-contract-validator/scripts/validate_odcs.py contracts/churn-gold_churn_features.odcs.yaml --check-pii",
+          "definition_of_done": "Features até dt_corte e cnpj/e-mail removidos ou hasheados antes da Silver."
+        }
+      ],
+      "test_scenarios": [
+        {
+          "id": "TS-P1-01",
+          "status": "suggested",
+          "type": "contract_and_pii",
+          "given": "Contrato gold_churn_features publicado",
+          "when": "validate_odcs.py --check-pii é executado",
+          "then": "Nenhuma coluna pessoal classificada como public/internal",
+          "mapped_test_file": "tests/phase_p1/test_churn_contracts.py::test_no_pii_exposed"
+        },
+        {
+          "id": "TS-P1-02",
+          "status": "suggested",
+          "type": "data_invariant",
+          "given": "Reprocessamento do mesmo dt_ref",
+          "when": "O pipeline roda duas vezes",
+          "then": "Contagem de linhas idêntica (idempotência)"
+        }
+      ],
+      "validation_flow": {
+        "base_checks": [
+          "uv run python .agents/skills/odcs-contract-validator/scripts/validate_odcs.py contracts/churn-gold_churn_features.odcs.yaml --check-pii",
+          "uv run pytest tests/unit -q"
+        ],
+        "run_accepted_scenarios_only": true,
+        "run_prior_phase_regression": false,
+        "require_critic_review": true
+      }
+    },
+    {
+      "phase_id": "P2",
+      "name": "Modelagem de churn com validação OOT",
+      "methodology_domains": [
+        "Document & Content Management",
+        "Data Quality",
+        "Metadata Management"
+      ],
+      "handles_personal_data": true,
+      "deliverable_format": "notebook",
+      "gate_mode": "human_checkpoint",
+      "max_phase_retries": 2,
+      "tasks": [
+        {
+          "id": "P2-T1",
+          "title": "Notebook de diagnóstico, modelagem e calibração",
+          "owner_agent": "data-scientist",
+          "skills": [
+            "eda-diagnostics",
+            "feature-engineering",
+            "oot-calibration-validation"
+          ],
+          "methodology_domain": "Data Quality",
+          "depends_on": [
+            "P1-T2"
+          ],
+          "artifacts_out": [
+            "notebooks/SPEC-2026-001/P2_churn_model.ipynb",
+            "outputs/SPEC-2026-001/P2_metrics.json"
+          ],
+          "verification_cmd": "uv run python .agents/skills/statistical-diagnostics-runner/scripts/verify_notebook.py --fresh-kernel --timeout 300 notebooks/SPEC-2026-001/P2_churn_model.ipynb",
+          "definition_of_done": "Notebook aprovado em kernel limpo, PR-AUC e Brier exportados em metrics.json.",
+          "kb_references": [
+            "KB-001"
+          ]
+        }
+      ],
+      "test_scenarios": [
+        {
+          "id": "TS-P2-01",
+          "status": "suggested",
+          "type": "statistical_oot",
+          "given": "Split OOT por dt_corte",
+          "when": "O notebook gera P2_metrics.json",
+          "then": "Brier do candidato <= Brier do baseline logístico"
+        }
+      ],
+      "validation_flow": {
+        "base_checks": [
+          "uv run python .agents/skills/ml-leakage-and-oot-guard/scripts/check_leakage.py notebooks/SPEC-2026-001/P2_churn_model.ipynb",
+          "uv run python .agents/skills/lgpd-privacy-compliance/scripts/scan_pii_outputs.py outputs/SPEC-2026-001"
+        ],
+        "run_accepted_scenarios_only": true,
+        "run_prior_phase_regression": true,
+        "require_critic_review": true
+      }
+    },
+    {
+      "phase_id": "P3",
+      "name": "Publicação Gold e reconciliação Direct Lake",
+      "methodology_domains": [
+        "Data Warehousing & BI",
+        "Data Governance"
+      ],
+      "handles_personal_data": false,
+      "deliverable_format": "pbip_tmdl",
+      "gate_mode": "human_checkpoint",
+      "max_phase_retries": 2,
+      "tasks": [
+        {
+          "id": "P3-T1",
+          "title": "Escores Gold e reconciliação contra Silver",
+          "owner_agent": "analytics-bi-engineer",
+          "skills": [
+            "kpi-reconciliation",
+            "powerbi-pbip-semantic-ops"
+          ],
+          "methodology_domain": "Data Warehousing & BI",
+          "depends_on": [
+            "P2-T1"
+          ],
+          "artifacts_out": [
+            "src/data_products/analytics/churn/reconcile_scores.py"
+          ],
+          "verification_cmd": "uv run pytest tests/unit -q -k churn",
+          "definition_of_done": "Totais de clientes ativos Gold = Silver (tolerância 0%)."
+        }
+      ],
+      "test_scenarios": [],
+      "validation_flow": {
+        "base_checks": [
+          "uv run python .agents/skills/powerbi-pbip-semantic-ops/scripts/pbip_precheck.py --path src/data_products/analytics/pbip --output ops/telemetry/pbip_SPEC-2026-001.json"
+        ],
+        "run_accepted_scenarios_only": true,
+        "run_prior_phase_regression": true,
+        "require_critic_review": true
+      }
+    }
+  ]
+}

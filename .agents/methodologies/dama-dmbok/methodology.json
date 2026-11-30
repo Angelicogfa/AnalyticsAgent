@@ -1,0 +1,64 @@
+{
+  "id": "dama-dmbok",
+  "name": "DAMA-DMBOK2 Data Management Framework",
+  "version": "2.2",
+  "domains": [
+    "Data Governance",
+    "Data Architecture",
+    "Data Modeling & Design",
+    "Data Storage & Operations",
+    "Data Security",
+    "Data Integration & Interoperability",
+    "Document & Content Management",
+    "Reference & Master Data",
+    "Data Warehousing & BI",
+    "Metadata Management",
+    "Data Quality"
+  ],
+  "macro_stages": [
+    {
+      "id": "intake_triage",
+      "owner_agent": "orchestrator-architect",
+      "required_in_fast_track": true
+    },
+    {
+      "id": "discovery_metadata",
+      "owner_agent": "knowledge-researcher",
+      "required_in_fast_track": false
+    },
+    {
+      "id": "architecture_plan",
+      "owner_agent": "orchestrator-architect",
+      "validators": [
+        "validate_plan",
+        "spec_sync_check"
+      ],
+      "required_in_fast_track": true
+    },
+    {
+      "id": "governance_review",
+      "owner_agent": "governance-critic",
+      "can_veto": true,
+      "required_in_fast_track": false
+    },
+    {
+      "id": "phased_execution_loop",
+      "owner_agents_pool": [
+        "data-engineer",
+        "data-scientist",
+        "analytics-bi-engineer",
+        "mlops-engineer"
+      ],
+      "required_in_fast_track": true
+    },
+    {
+      "id": "final_integrity_check",
+      "mode": "deterministic_default_llm_on_exception",
+      "owner_agent": "governance-critic",
+      "required_in_fast_track": false
+    }
+  ],
+  "description": "Perfil padrão: áreas de conhecimento do DAMA-DMBOK2 usadas na Matriz de Proporcionalidade e em methodology_domains.",
+  "rules_file": "rules.md",
+  "spec_template": "spec-template.md"
+}

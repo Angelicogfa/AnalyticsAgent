@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Antigravity PostToolUse hook (Modo Dual: grava em ops/telemetry do workspace ou PLUGIN_DATA)."""
+"""Antigravity PostToolUse hook (Modo Dual: grava em ops/telemetry do workspace ou PLUGIN_DATA).
+
+v2.2: associa o evento à SPEC em execução (`specId`) e incrementa `tool_calls` no `state.json` da SPEC
+em modo `auto`, permitindo ao `security_gate.py` aplicar `max_tool_calls_per_spec`.
+"""
 
 from __future__ import annotations
 
@@ -28,6 +32,31 @@ def resolve_telemetry_path(workspace_root: Path) -> Path:
     if plugin_root:
         return Path(plugin_root) / "ops" / "telemetry" / "events.jsonl"
     return ws_tel_dir / "events.jsonl"
+
+
+def find_in_progress_spec(workspace_root: Path) -> Path | None:
+    active = workspace_root / "specs" / "active"
+    if not active.exists():
+        return None
+    for state_file in sorted(active.glob("*/state.json")):
+        try:
+            state = json.loads(state_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if state.get("spec_status") == "IN_PROGRESS":
+            return state_file
+    return None
+
+
+def bump_tool_calls(state_file: Path) -> str:
+    """Incrementa o contador de tool calls da SPEC `auto` e retorna o spec_id."""
+    state = json.loads(state_file.read_text(encoding="utf-8"))
+    if state.get("execution_mode") == "auto":
+        state["tool_calls"] = int(state.get("tool_calls", 0)) + 1
+        tmp = state_file.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(state_file)
+    return str(state.get("spec_id", ""))
 
 
 def summarize_args(tool_name: str, args: dict) -> dict:
@@ -67,7 +96,13 @@ def main() -> None:
         args = tool_call.get("args") or {}
         error = payload.get("error", "")
 
+        spec_id = ""
+        state_file = find_in_progress_spec(workspace_root)
+        if state_file:
+            spec_id = bump_tool_calls(state_file)
+
         record = {
+            "specId": spec_id,
             "timestampUtc": dt.datetime.now(dt.timezone.utc).isoformat(),
             "eventType": "POST_TOOL_USE",
             "conversationId": payload.get("conversationId", ""),

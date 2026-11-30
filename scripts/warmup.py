@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from data_products.harness.warmup import main
+from data_products.harness.warmup import main  # noqa: E402  (sys.path ajustado acima)
 
 if __name__ == "__main__":
     raise SystemExit(main())

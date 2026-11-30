@@ -5,23 +5,18 @@ title: "[SPEC] <domínio>: <título curto>"
 labels: ["spec", "triage"]
 ---
 
-## Tipo de Produto de Dados
-- [ ] Engenharia de Dados (`engineering`)
-- [ ] Ciência de Dados & Estatística (`science`)
-- [ ] Analytics & BI / PBIP (`analytics`)
-- [ ] Backend & MLOps (`mlops`)
-- [ ] Plataforma / MCP Runtime (`runtime`)
+## Intake (Clarification Gate)
+- **Objetivo mensurável:**
+- **Fonte → destino dos dados:**
+- **Granularidade (chave, agregação, grão temporal):**
+- **Ambiente alvo:** `local | fabric | aws | powerbi`
+- **Restrições:** `execution_mode: stepped|auto` · `lgpd: false|true` · entregável DS/Analytics: `notebook|python`
 
-## Nuvem(ns) Envolvida(s)
-- [ ] Azure / Microsoft Fabric
-- [ ] AWS
-- [ ] Multi-Cloud (AWS + Microsoft Fabric)
-
-## Objetivo e Critérios de Aceite
-Descreva o problema de negócio, fontes de dados esperadas, contrato ODCS alvo e critérios objetivos de sucesso.
+## Metodologia
+- [ ] DAMA-DMBOK2 (`dama-dmbok`, padrão)
+- [ ] CRISP-DM (`crisp-dm`)
 
 ## Próximo Passo no Harness
-Criar a SPEC versionada em `specs/active/` via:
 ```bash
-uv run .agents/skills/spec-lifecycle/scripts/spec_cli.py create --type <tipo> --slug <slug> --clouds <clouds>
+python .agents/workflows/data_task_orchestrator.py init --spec-id SPEC-YYYY-NNN --title "<título>"
 ```

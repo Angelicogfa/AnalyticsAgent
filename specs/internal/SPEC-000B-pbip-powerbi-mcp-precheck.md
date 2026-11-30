@@ -4,7 +4,7 @@ title: "pbip-powerbi-mcp-precheck"
 domain: analytics-bi
 status: APPROVED
 clouds: "azure-fabric (power-bi-desktop + fabric-git)"
-owner: analytics-bi-specialist
+owner: analytics-bi-engineer
 created_at: "2026-11-27"
 hitl_required: false
 ---
@@ -16,7 +16,7 @@ hitl_required: false
 > As palavras **DEVE**, **NÃO DEVE** e **PODE** indicam, respectivamente, obrigatório, proibido e opcional.
 
 ## 1. Contexto e Objetivo
-Padronizar o ciclo de vida de modelos semânticos Power BI / Microsoft Fabric para que os agentes (`analytics-bi-specialist`, `plan-reviewer-critic`, `governance-auditor`):
+Padronizar o ciclo de vida de modelos semânticos Power BI / Microsoft Fabric para que os agentes (`analytics-bi-engineer`, `governance-critic`):
 - Versionem modelos exclusivamente em texto estruturado (**`.pbip` + TMDL + PBIR**), habilitando code review em Git e integração nativa com **Microsoft Fabric Git Integration**;
 - Operem localmente com o **Power BI Desktop** e arquivos TMDL via servidor MCP oficial (**`powerbi-modeling-mcp`**);
 - Executem **pré-checks obrigatórios de performance e boas práticas** antes de qualquer promoção para workspaces de homologação/produção.
@@ -55,7 +55,7 @@ Declarada em `.agents/plugins/multicloud-mcp-connectors/mcp_config.json` (sem cr
   - Modelos semânticos são multiplicadores de custo de Capacity Units (CUs) no Fabric: um relacionamento bidirecional, Auto Date/Time ou medida DAX ineficiente degrada todos os consumidores simultaneamente.
   - Em Direct Lake, tabelas sem **V-Order** ou com excesso de *rowgroups/parquet files* podem causar *fallback* silencioso para DirectQuery.
 
-## 4. Plano Técnico e FinOps (Pipeline de Pré-Check Obrigatório)
+## 4. Plano Técnico (Pipeline de Pré-Check Obrigatório)
 Antes de marcar qualquer SPEC de BI/Analytics como `VERIFIED`, o agente **DEVE** executar em ordem:
 1. **Pré-Check Estático Determinístico (`pbip_precheck.py`):**
    - Verifica ausência de `.pbix`, uso de TMDL/PBIR, JSON válido, ausência de `LocalDateTable_*`, relacionamentos bidirecionais/M2M, antipadrões DAX (`FILTER` de tabela inteira, `IFERROR`) e cobertura de descrições/formatos em medidas.

@@ -1,0 +1,214 @@
+{
+  "schema_version": "2.2",
+  "methodology": {
+    "active": "dama-dmbok",
+    "available": [
+      "dama-dmbok",
+      "crisp-dm"
+    ],
+    "methodologies_dir": ".agents/methodologies"
+  },
+  "intake": {
+    "clarification_gate_enabled": true,
+    "max_clarification_rounds": 1,
+    "max_questions_per_round": 5,
+    "required_intake_fields": [
+      "measurable_objective",
+      "data_source_and_target",
+      "expected_granularity",
+      "target_environment",
+      "execution_and_privacy_constraints"
+    ],
+    "forbid_silent_inference_of": [
+      "business_rules",
+      "kpi_definitions",
+      "lgpd_legal_basis"
+    ]
+  },
+  "triage_rules": {
+    "fast_track_requires_all": {
+      "modifies_existing_artifact_only": true,
+      "no_odcs_contract_breaking_change": true,
+      "no_new_ml_model_or_gold_table": true,
+      "lgpd_disabled": true,
+      "max_phases": 1,
+      "max_estimated_tasks": 2
+    },
+    "force_standard_if_any": {
+      "creates_new_data_product": true,
+      "changes_gold_schema_or_kpi_formula": true,
+      "involves_statistical_modeling_or_ml": true,
+      "lgpd_enabled": true,
+      "crosses_multiple_domains": true
+    }
+  },
+  "deliverables": {
+    "analytics_ds_format": {
+      "default": "notebook",
+      "allowed": [
+        "notebook",
+        "python"
+      ],
+      "applies_to_domains": [
+        "data_science",
+        "analytics",
+        "statistical_modeling",
+        "predictive_modeling"
+      ],
+      "enforce_clean_notebook_execution": true,
+      "notebook_execution_timeout_seconds": 300,
+      "inject_test_mode_env_var": "ANALYTICS_TEST_MODE=1",
+      "export_metrics_contract": true,
+      "notebook_dir": "notebooks",
+      "python_dir": "src",
+      "metrics_dir": "outputs"
+    }
+  },
+  "testing": {
+    "scenarios_optional": true,
+    "suggest_scenarios_on_spec": true,
+    "suggested_scenarios_per_phase_range": [
+      1,
+      3
+    ],
+    "auto_mode_suggestion_policy": "skip",
+    "allowed_auto_suggestion_policies": [
+      "skip",
+      "promote_all"
+    ],
+    "test_scaffold_owner": "governance-critic",
+    "freeze_accepted_tests_before_exec": true,
+    "advisory_warning_on_empty_high_risk_phase": true
+  },
+  "execution": {
+    "default_mode": "stepped",
+    "allowed_modes": [
+      "stepped",
+      "auto"
+    ],
+    "default_ceremony": "standard",
+    "allowed_ceremonies": [
+      "standard",
+      "fast-track"
+    ],
+    "default_phase_gate_mode": "human_checkpoint",
+    "skip_final_llm_audit_if_all_phases_critic_reviewed": true,
+    "circuit_breaker_max_cycles": 2,
+    "command_timeout_seconds": 900,
+    "allowed_check_prefixes": [
+      "uv run",
+      "python",
+      "python3",
+      "pytest",
+      "ruff"
+    ],
+    "auto_mode_boundaries": {
+      "require_hitl_for_production_writes": true,
+      "require_hitl_for_git_push": true,
+      "require_hitl_for_destructive_ops": true,
+      "max_tool_calls_per_spec": 60
+    }
+  },
+  "compliance": {
+    "lgpd": {
+      "enabled": false,
+      "strict_pii_veto": true,
+      "require_legal_basis_in_spec": true,
+      "require_masking_policy_for_analytics": true,
+      "auto_mode_requires_human_checkpoint_or_pii_scan": true
+    }
+  },
+  "model_tiering": {
+    "reasoning_tier": "pro",
+    "execution_tier": "flash",
+    "agents": {
+      "orchestrator-architect": "pro",
+      "governance-critic": "pro",
+      "data-scientist": "pro",
+      "knowledge-researcher": "flash",
+      "data-engineer": "flash",
+      "analytics-bi-engineer": "flash",
+      "mlops-engineer": "flash"
+    }
+  },
+  "agents": {
+    "registry": [
+      "orchestrator-architect",
+      "knowledge-researcher",
+      "governance-critic",
+      "data-engineer",
+      "data-scientist",
+      "analytics-bi-engineer",
+      "mlops-engineer"
+    ],
+    "executors": [
+      "data-engineer",
+      "data-scientist",
+      "analytics-bi-engineer",
+      "mlops-engineer"
+    ],
+    "write_scopes": {
+      "orchestrator-architect": {
+        "allow": [
+          "specs/"
+        ],
+        "exclude": [
+          "specs/active/*/reviews/",
+          "specs/active/*/research_notes.md"
+        ]
+      },
+      "knowledge-researcher": {
+        "allow": [
+          "knowledge/",
+          "specs/active/*/research_notes.md"
+        ],
+        "exclude": []
+      },
+      "governance-critic": {
+        "allow": [
+          "tests/phase_*/",
+          "specs/active/*/reviews/"
+        ],
+        "exclude": []
+      },
+      "data-engineer": {
+        "allow": [
+          "src/data_products/engineering/",
+          "contracts/",
+          "tests/unit/"
+        ],
+        "exclude": []
+      },
+      "data-scientist": {
+        "allow": [
+          "notebooks/",
+          "src/data_products/science/",
+          "outputs/",
+          "tests/unit/"
+        ],
+        "exclude": []
+      },
+      "analytics-bi-engineer": {
+        "allow": [
+          "src/data_products/analytics/",
+          "tests/unit/"
+        ],
+        "exclude": []
+      },
+      "mlops-engineer": {
+        "allow": [
+          "src/data_products/mlops/",
+          "ops/",
+          ".github/workflows/",
+          "tests/unit/"
+        ],
+        "exclude": []
+      }
+    }
+  },
+  "curation": {
+    "mode": "offline_pr_only",
+    "min_recurrence_threshold": 3,
+    "max_active_earned_rules": 15
+  }
+}

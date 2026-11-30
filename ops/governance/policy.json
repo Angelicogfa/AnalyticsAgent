@@ -1,7 +1,7 @@
 {
-  "version": "1.3.0",
-  "owner": "governance-auditor",
-  "description": "Política declarativa determinística v1.3.0: inclui maxAgentHierarchyDepth=2 e subagentRouting para os 12 sub-operadores folha (DS, DE, BI, MLOps) sob seus 4 Domain Managers.",
+  "version": "2.2.0",
+  "owner": "governance-critic",
+  "description": "Política declarativa determinística v2.2.0 do security_gate.py: segredos/credenciais, comandos destrutivos, bypass TLS, governança MCP e fronteiras do modo auto (produção, git push, destrutivos). Configuração de workflow (metodologia, modos, LGPD, testes) vive em .agents/config.json.",
   "security": {
     "blockedCommandPatterns": [
       {
@@ -120,94 +120,16 @@
       "(?i)(^|[_-])(create|update|patch|put|deploy|run|execute|trigger|assign|modify|write|cancel|stop)"
     ]
   },
-  "finops": {
-    "maxAthenaScanGbWithoutApproval": 50,
-    "maxFabricCuSecondsPerJob": 3600,
-    "requirePartitionFilterOnQueries": true,
-    "requireS3ShortcutCacheInFabric": true,
-    "maxAgentIterationsPerPhase": 3,
-    "maxAgentHierarchyDepth": 2,
-    "modelTiering": {
-      "orchestrator": "pro",
-      "planner-architect": "pro",
-      "plan-reviewer-critic": "pro",
-      "governance-auditor": "pro",
-      "literature-researcher": "flash",
-      "data-engineer": "flash",
-      "data-scientist-statistician": "pro",
-      "analytics-bi-specialist": "flash",
-      "backend-mlops-specialist": "flash",
-      "skill-curator": "flash"
-    },
-    "gemini4ModelRouting": {
-      "governance-auditor": {
-        "primary": "Gemini 4 Carbon",
-        "fallback": ["Gemini 4 Neon (Extra High)", "Gemini 4 Argon"]
-      },
-      "plan-reviewer-critic": {
-        "primary": "Gemini 4 Carbon",
-        "fallback": ["Gemini 4 Neon (Extra High)", "Gemini 4 Argon"]
-      },
-      "orchestrator": {
-        "primary": "Gemini 4 Neon (High)",
-        "fallback": ["Gemini 4 Argon"]
-      },
-      "planner-architect": {
-        "primary": "Gemini 4 Neon (High)",
-        "escalation": "Gemini 4 Carbon",
-        "fallback": ["Gemini 4 Argon"]
-      },
-      "data-scientist-statistician": {
-        "primary": "Gemini 4 Neon (High)",
-        "escalation": "Gemini 4 Carbon",
-        "fallback": ["Gemini 4 Argon"]
-      },
-      "backend-mlops-specialist": {
-        "primary": "Gemini 4 Neon (Medium)",
-        "fastWorker": "Gemini 4 Hydrogen",
-        "fallback": ["Gemini 4 Argon"]
-      },
-      "data-engineer": {
-        "primary": "Gemini 4 Hydrogen",
-        "escalation": "Gemini 4 Neon (Medium)"
-      },
-      "analytics-bi-specialist": {
-        "primary": "Gemini 4 Hydrogen",
-        "escalation": "Gemini 4 Neon (Medium)"
-      },
-      "literature-researcher": {
-        "primary": "Gemini 4 Hydrogen",
-        "escalation": "Gemini 4 Neon (Low)"
-      },
-      "skill-curator": {
-        "primary": "Gemini 4 Hydrogen"
-      }
-    },
-    "subagentRouting": {
-      "ds-eda-diagnostics": { "manager": "data-scientist-statistician", "primary": "Gemini 4 Hydrogen" },
-      "ds-statistical-modeling": { "manager": "data-scientist-statistician", "primary": "Gemini 4 Neon (High)", "escalation": "Gemini 4 Carbon" },
-      "ds-feature-engineer": { "manager": "data-scientist-statistician", "primary": "Gemini 4 Neon (Medium)" },
-      "ds-ml-validation-calibration": { "manager": "data-scientist-statistician", "primary": "Gemini 4 Neon (High)" },
-      "de-ingestion-contracts": { "manager": "data-engineer", "primary": "Gemini 4 Hydrogen" },
-      "de-medallion-spark-sql": { "manager": "data-engineer", "primary": "Gemini 4 Hydrogen", "escalation": "Gemini 4 Neon (Medium)" },
-      "de-finops-performance": { "manager": "data-engineer", "primary": "Gemini 4 Neon (Medium)" },
-      "bi-semantic-tmdl-modeler": { "manager": "analytics-bi-specialist", "primary": "Gemini 4 Hydrogen" },
-      "bi-dax-performance-auditor": { "manager": "analytics-bi-specialist", "primary": "Gemini 4 Neon (Medium)" },
-      "bi-kpi-reconciliation": { "manager": "analytics-bi-specialist", "primary": "Gemini 4 Hydrogen" },
-      "mlops-serving-api-builder": { "manager": "backend-mlops-specialist", "primary": "Gemini 4 Neon (Medium)", "fastWorker": "Gemini 4 Hydrogen" },
-      "mlops-registry-drift-monitor": { "manager": "backend-mlops-specialist", "primary": "Gemini 4 Hydrogen" }
-    },
-    "costWarningCommandPatterns": [
-      {
-        "id": "FINOPS-SELECT-STAR-NO-LIMIT",
-        "pattern": "(?i)SELECT\\s+\\*\\s+FROM\\s+(?!.*\\b(LIMIT|TOP|WHERE)\\b)",
-        "decision": "force_ask",
-        "reason": "Query 'SELECT *' sem cláusula WHERE/LIMIT pode gerar full-table scan caro no Athena/Fabric. Confirme ou adicione filtro de partição e LIMIT."
-      }
-    ]
-  },
   "telemetry": {
-    "eventsFile": "ops/telemetry/events.jsonl",
-    "skillExtractionMinOccurrences": 2
+    "eventsFile": "ops/telemetry/events.jsonl"
+  },
+  "autoModeBoundaries": {
+    "gitPushPattern": "(?i)\\bgit\\s+push\\b",
+    "productionTargetPatterns": [
+      "(?i)(^|[^a-z0-9])(prod|production|prd)([^a-z0-9]|$)"
+    ],
+    "productionMutationCommandPatterns": [
+      "(?i)\\b(aws|az|fab|databricks|kubectl|terraform|pulumi|sqlcmd|psql)\\b"
+    ]
   }
 }

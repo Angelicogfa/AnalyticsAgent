@@ -3,7 +3,7 @@ name: skill-extractor
 description: >-
   Extrai tarefas repetitivas executadas pelos agentes (>= 2 ocorrências) em novas SKILLs padronizadas
   em .agents/skills/<nome>/ com divulgação progressiva e scripts CLI opcionais.
-  Use ao concluir uma SPEC recorrente ou quando o skill-curator/governance-auditor sinalizar um padrão repetitivo.
+  Use ao concluir uma SPEC recorrente ou quando o governance-critic ou `ops/curate_lessons.py` sinalizar um padrão repetitivo.
 ---
 
 # Skill: Skill Extractor (Destilação de Tarefas Repetitivas)

@@ -23,9 +23,9 @@ class RuntimeConfig:
     @classmethod
     def from_env(cls) -> RuntimeConfig:
         if os.environ.get("NODE_TLS_REJECT_UNAUTHORIZED") == "0":
-            raise RuntimeError("Violação P0 (RULE-05): NODE_TLS_REJECT_UNAUTHORIZED=0 é proibido.")
+            raise RuntimeError("Violação P0 (RULE-02): NODE_TLS_REJECT_UNAUTHORIZED=0 é proibido.")
         if os.environ.get("AZURE_CLI_DISABLE_CONNECTION_VERIFICATION"):
-            raise RuntimeError("Violação P0 (RULE-05): AZURE_CLI_DISABLE_CONNECTION_VERIFICATION é proibido.")
+            raise RuntimeError("Violação P0 (RULE-02): AZURE_CLI_DISABLE_CONNECTION_VERIFICATION é proibido.")
 
         ca_raw = os.environ.get("REQUESTS_CA_BUNDLE") or os.environ.get("SSL_CERT_FILE") or ""
         ca_path = Path(ca_raw) if ca_raw.strip() else None

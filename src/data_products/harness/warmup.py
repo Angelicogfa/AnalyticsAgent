@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 PLUGIN_NAME = "analytics-agent"
-PLUGIN_VERSION = "0.2.0"
+PLUGIN_VERSION = "2.2.0"
 REPO_HOMEPAGE = "https://github.com/Angelicogfa/AnalyticsAgent"
 DEFAULT_REPO_URL = "https://github.com/Angelicogfa/AnalyticsAgent.git"
 MAX_RULE_FILE_BYTES = 24_000
@@ -103,8 +103,9 @@ def assemble_plugin(source_root: Path, target_dir: Path, include_mcp: bool = Tru
         "name": PLUGIN_NAME,
         "displayName": "AnalyticsAgent Multi-Cloud Data Operator",
         "description": (
-            "Rede cooperativa de 22 agentes (4 Domain Managers + 12 sub-operadores leaf), 20 skills, "
-            "regras P0/FinOps, hooks determinísticos e MCPs para Microsoft Fabric, AWS e Power BI PBIP."
+            "Squad plana de 7 agentes (Hub-and-Spoke) com permissões disjuntas, planejamento faseado SSOT "
+            "(SPEC.md + plan.json), metodologia pluggable (DAMA-DMBOK2 padrão), LGPD opt-in, hooks "
+            "determinísticos e MCPs para Microsoft Fabric, AWS e Power BI PBIP."
         ),
         "version": PLUGIN_VERSION,
         "homepage": REPO_HOMEPAGE,
@@ -152,9 +153,17 @@ def assemble_plugin(source_root: Path, target_dir: Path, include_mcp: bool = Tru
         (target_dir / "ops" / "governance").mkdir(parents=True, exist_ok=True)
         shutil.copy2(policy_src, target_dir / "ops" / "governance" / "policy.json")
 
-    # 6. Workflows + templates de referência (para init-workspace sem precisar do repo original)
+    # 6. Workflows, configuração v2.2, metodologias pluggables e schema do plano
     if (agents_src / "workflows").exists():
         shutil.copytree(agents_src / "workflows", target_dir / "workflows")
+    if (agents_src / "config.json").exists():
+        shutil.copy2(agents_src / "config.json", target_dir / "config.json")
+    if (agents_src / "methodologies").exists():
+        shutil.copytree(agents_src / "methodologies", target_dir / "methodologies")
+    schema_src = source_root / "specs" / "schemas"
+    if schema_src.exists():
+        shutil.copytree(schema_src, target_dir / "schemas")
+    # Templates de referência (para init-workspace sem precisar do repo original)
     for tpl_rel in ("specs/templates", "contracts/templates", "knowledge/templates"):
         src_tpl = source_root / tpl_rel
         if src_tpl.exists():
@@ -203,7 +212,7 @@ def run_warmup_checks(source_root: Path | None) -> dict:
 
     return {
         "pythonVersion": f"{v.major}.{v.minor}.{v.micro}",
-        "pythonRule05Compatible": (v.major, v.minor) < (3, 13),
+        "pythonRuntimeCompatible": (v.major, v.minor) < (3, 13),
         "tlsCompliant": tls_ok,
         "binariesOnPath": binaries,
         "knowledgeIndexWarmed": kb_indexed,
@@ -243,7 +252,7 @@ def cmd_install(args: argparse.Namespace) -> int:
         f"Plugin '{PLUGIN_NAME}' instalado/atualizado em: {target_dir}\n"
         f"  Agentes: {bundle_info['agentsBundled']} | Skills: {bundle_info['skillsBundled']} | "
         f"Rules: {bundle_info['rulesBytes']} bytes | MCPs: {', '.join(bundle_info['mcpServers']) or 'none'}\n"
-        f"  Warmup: Python {warmup_info['pythonVersion']} (RULE-05 ok={warmup_info['pythonRule05Compatible']}), "
+        f"  Warmup: Python {warmup_info['pythonVersion']} (RULE-02 ok={warmup_info['pythonRuntimeCompatible']}), "
         f"TLS ok={warmup_info['tlsCompliant']}\n"
         f"  Relatório: {out_path}"
     )
@@ -258,6 +267,9 @@ def cmd_init_workspace(args: argparse.Namespace) -> int:
     dirs = [
         "specs/active",
         "specs/archive",
+        "specs/schemas",
+        "notebooks",
+        "outputs",
         "contracts",
         "knowledge/inbox",
         "knowledge/data-science",
@@ -270,7 +282,7 @@ def cmd_init_workspace(args: argparse.Namespace) -> int:
         "src/data_products/science",
         "src/data_products/analytics/pbip",
         "src/data_products/mlops",
-        "tests",
+        "tests/unit",
     ]
     created_dirs: list[str] = []
     for d in dirs:
@@ -315,6 +327,26 @@ def cmd_init_workspace(args: argparse.Namespace) -> int:
         if src_t.exists() and not dst_t.exists():
             shutil.copytree(src_t, dst_t)
             copied_templates += 1
+
+    # Templates de SPEC das metodologias pluggables + schema do plano (v2.2)
+    meth_root = plugin_dir / "methodologies"
+    schema_root = plugin_dir / "schemas"
+    local_root = detect_local_repo_root()
+    if not meth_root.exists() and local_root:
+        meth_root = local_root / ".agents" / "methodologies"
+        schema_root = local_root / "specs" / "schemas"
+    if meth_root.exists():
+        (ws / "specs" / "templates").mkdir(parents=True, exist_ok=True)
+        for tpl in sorted(meth_root.glob("*/spec-template.md")):
+            dst = ws / "specs" / "templates" / f"{tpl.parent.name}.spec-template.md"
+            if not dst.exists():
+                shutil.copy2(tpl, dst)
+                copied_templates += 1
+    if schema_root.exists():
+        for sch in sorted(schema_root.glob("*.json")):
+            dst = ws / "specs" / "schemas" / sch.name
+            if not dst.exists():
+                shutil.copy2(sch, dst)
 
     result = {
         "workspace": str(ws),

@@ -1,6 +1,6 @@
 # Runbook Operacional — API REST e SQL Endpoints do Microsoft Fabric
 
-> **Pré-requisito P0 (`RULE-05`):** Execute sempre em **Python 3.11 ou 3.12** (nunca 3.13+ atrás de proxy corporativo), usando credencial local (`az login`) e bundle CA confiável (`REQUESTS_CA_BUNDLE` / `verify=<bundle>`). Jamais desative TLS (`verify=False`).
+> **Pré-requisito P0 (`RULE-02`):** Execute sempre em **Python 3.11 ou 3.12** (nunca 3.13+ atrás de proxy corporativo), usando credencial local (`az login`) e bundle CA confiável (`REQUESTS_CA_BUNDLE` / `verify=<bundle>`). Jamais desative TLS (`verify=False`).
 
 ---
 
@@ -89,7 +89,7 @@ def query_top_rows(sql_host: str, database_name: str, table_fqn: str, limit: int
     conn_str = f"Server={sql_host};Database={database_name};Encrypt=yes;TrustServerCertificate=no;"
     with mssql_python.connect(conn_str, attrs_before={SQL_COPT_SS_ACCESS_TOKEN: build_token_struct()}) as conn:
         cur = conn.cursor()
-        # Sempre limitar linhas em sondagens exploratórias (FinOps)
+        # Sempre limitar linhas em sondagens exploratórias (performance)
         cur.execute(f"SELECT TOP ({int(limit)}) * FROM {table_fqn}")
         return cur.fetchall()
 ```

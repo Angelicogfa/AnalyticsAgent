@@ -3,7 +3,7 @@
 Obrigado pelo interesse em evoluir este template aberto de repositório agêntico para produtos de dados!
 
 ## Princípios do Template
-1. **Spec-First:** Toda nova funcionalidade, pipeline, modelo ou melhoria relevante nasce como uma SPEC em `specs/active/` seguindo `specs/templates/`.
+1. **Spec-First:** Toda nova funcionalidade, pipeline, modelo ou melhoria relevante nasce como uma SPEC em `specs/active/<SPEC-ID>/` (`data_task_orchestrator.py init`), com `validate_plan.py` e `spec_cli.py sync --check` verdes.
 2. **Padrão de Mercado para Data Products:** Todo código produtivo vive em `src/data_products/` (*src-layout*), acompanhado de contrato de dados em `contracts/` (ODCS v3.x) e testes determinísticos em `tests/`.
 3. **Earned Rules Only:** Não infle `.agents/rules/` com preferências genéricas; promova apenas restrições P0 ou lições de falhas reais, mantendo cada arquivo abaixo de `24 KB`.
 4. **Sanitização Absoluta:** Jamais inclua nomes de empresas, tenant IDs, nomes de workspaces/buckets privados, credenciais, tokens, certificados corporativos ou PII neste template.

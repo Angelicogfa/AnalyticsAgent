@@ -10,7 +10,7 @@ description: >-
 
 ## Critério de Classificação
 Antes de criar ou editar qualquer regra, classifique-a:
-- **`P0 — MANDATORY`**: Segurança, LGPD/PII, controle de custos destrutivos, integridade de dados ou fluxo obrigatório de governança.
+- **`P0 — MANDATORY`**: Segurança, LGPD/PII, integridade de dados ou fluxo obrigatório de governança.
 - **`P1 — IMPORTANT`**: Invariante operacional ou estatístico nascido de uma falha real (*post-mortem*).
 - **NÃO é RULE**: Procedimento passo a passo reutilizável → use `skill-extractor` para criar uma `SKILL`.
 
@@ -21,7 +21,7 @@ Antes de criar ou editar qualquer regra, classifique-a:
    - Regra exclusiva de AWS → `clouds/aws/AGENTS.md`.
    - Regra exclusiva de código → `src/AGENTS.md`.
 2. **Escreva de forma prescritiva e verificável:**
-   - Inclua: **Regra**, **Motivo/Incidente de origem (SPEC-ID)** e **Como auditar** (hook determinístico em `policy.json` ou checklist do `governance-auditor`).
+   - Inclua: **Regra**, **Motivo/Incidente de origem (SPEC-ID)** e **Como auditar** (hook determinístico em `policy.json` ou checklist do `governance-critic`).
 3. **Verifique o Orçamento de Contexto:**
    - Cada arquivo de regra DEVE ficar **abaixo de 24.000 bytes** (ideal `< 8 KB`).
    - Se uma nova regra tornar outra redundante, pode a antiga na mesma alteração.

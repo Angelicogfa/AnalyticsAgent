@@ -43,3 +43,4 @@ knowledge/.index/*.db-shm
 # Telemetria local transitória (mantenha relatórios agregados se desejar)
 ops/telemetry/events.jsonl
 ops/telemetry/*.tmp
+ops/curation/*.json

@@ -7,7 +7,7 @@ Aplicadas automaticamente quando agentes operam em artefatos relacionados ao Mic
    - `Bronze` (dados brutos imutáveis, preferencialmente via **OneLake Shortcuts** para S3 quando origem for AWS).
    - `Silver` (dados limpos, deduplicados, tipados, PII mascarada, Delta Lake com V-Order).
    - `Gold` (tabelas dimensionais/fato e features prontas para **Direct Lake** e Ciência de Dados).
-2. **Interoperabilidade AWS → Fabric (FinOps):**
+2. **Interoperabilidade AWS → Fabric (performance):**
    - Sempre que consumir dados residentes na AWS S3, avalie primeiro **OneLake S3 Shortcuts** com **Shortcut Caching habilitado** no workspace para reduzir custos de *egress* da AWS.
    - Evite duplicar camadas Bronze da AWS para dentro do OneLake sem justificativa explícita aprovada na SPEC.
 3. **Gestão de Capacidade (Fabric CUs):**
@@ -18,7 +18,7 @@ Aplicadas automaticamente quando agentes operam em artefatos relacionados ao Mic
    - Permissões exclusivamente via grupos **Microsoft Entra ID** (nunca conceder acesso direto por usuário nominal em produção).
    - Registre linhagem e classificação de sensibilidade compatíveis com **Microsoft Purview**.
    - Separação estrita de workspaces: `DEV`, `HOMOLOG`, `PROD` usando Deployment Pipelines / Git Integration.
-5. **MCP (`fabric-mcp-server`), REST & SQL Endpoints (`RULE-05` / `SPEC-000`):**
+5. **MCP (`fabric-mcp-server`), REST & SQL Endpoints (`RULE-02` / `SPEC-000`):**
    - Prefira `fabric-mcp-server` para descoberta read-only; mutações (`--mode all`) exigem SPEC `APPROVED` e confirmação humana.
    - Scripts REST/SQL devem rodar em **Python 3.11/3.12** com `AzureCliCredential` e bundle CA confiável (nunca `verify=False`, nunca `az rest` em Python 3.13+).
    - Leia `connectionString` em `GET /v1/workspaces/{ws}/lakehouses/{id}` (não em `/sqlEndpoints/{id}`). Se o SQL Endpoint exibir apenas `sys`/`queryinsights`, sincronize com `POST .../sqlEndpoints/{id}/refreshMetadata` e aplique retry curto se `INFORMATION_SCHEMA` sofrer *deadlock*.

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Validador determinístico de contratos ODCS v3.x (funciona com stdlib puro sem exigir PyYAML)."""
+"""Validador determinístico de contratos ODCS v3.x (funciona com stdlib puro sem exigir PyYAML).
+
+v2.2: `--check-pii` (módulo LGPD ativo) torna a exposição de colunas pessoais um BLOCKER; sem a flag,
+o achado é apenas consultivo (MAJOR), preservando a higiene base sem bloquear SPECs com `lgpd: false`.
+"""
 
 from __future__ import annotations
 
@@ -14,7 +18,7 @@ REQUIRED_TOP_KEYS = ["apiVersion:", "kind:", "id:", "version:", "servers:", "sch
 PII_NAMES = {"cpf", "cnpj", "rg", "ssn", "email", "telefone", "celular", "endereco", "data_nascimento", "nome_completo"}
 
 
-def validate_contract(path: Path) -> dict:
+def validate_contract(path: Path, check_pii: bool = False) -> dict:
     text = path.read_text(encoding="utf-8", errors="ignore")
     findings: list[dict] = []
 
@@ -32,8 +36,8 @@ def validate_contract(path: Path) -> dict:
         findings.append(
             {
                 "severity": "MAJOR",
-                "ruleId": "ODCS-FINOPS-PARTITION",
-                "message": "Nenhuma coluna marcada com `partitioned: true` (obrigatório para FinOps em Athena/Spark).",
+                "ruleId": "ODCS-PARTITION",
+                "message": "Nenhuma coluna marcada com `partitioned: true` (recomendado para performance de leitura em Athena/Spark).",
             }
         )
 
@@ -49,7 +53,7 @@ def validate_contract(path: Path) -> dict:
             if re.search(r"(?i)classification:\s*(public|internal)\b", block):
                 findings.append(
                     {
-                        "severity": "BLOCKER",
+                        "severity": "BLOCKER" if check_pii else "MAJOR",
                         "ruleId": "ODCS-PII-EXPOSURE",
                         "message": f"Coluna PII '{m.group(1)}' declarada como public/internal. Mascare/remova ou classifique como restricted.",
                     }
@@ -60,6 +64,7 @@ def validate_contract(path: Path) -> dict:
     return {
         "generatedAtUtc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "contract": str(path),
+        "checkPii": check_pii,
         "passed": blockers == 0,
         "counts": {"BLOCKER": blockers, "MAJOR": majors},
         "findings": findings,
@@ -68,20 +73,27 @@ def validate_contract(path: Path) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validador determinístico de contratos ODCS v3.x.")
-    parser.add_argument("--contract", required=True, help="Caminho para arquivo .odcs.yaml")
-    parser.add_argument("--output", required=True, help="Arquivo JSON de saída")
+    parser.add_argument("contract_pos", nargs="?", default="", help="Caminho para arquivo .odcs.yaml")
+    parser.add_argument("--contract", default="", help="Caminho para arquivo .odcs.yaml")
+    parser.add_argument("--output", default="", help="Arquivo JSON de saída (opcional)")
+    parser.add_argument("--check-pii", action="store_true", help="Módulo LGPD ativo: PII exposta vira BLOCKER")
     args = parser.parse_args()
 
-    c_path = Path(args.contract)
+    if not (args.contract or args.contract_pos):
+        parser.error("informe o contrato (posicional ou --contract)")
+    c_path = Path(args.contract or args.contract_pos)
     if not c_path.exists():
         print(f"Erro: contrato não encontrado: {c_path}", file=sys.stderr)
         return 1
 
-    report = validate_contract(c_path)
-    out = Path(args.output)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Validação ODCS gravada em: {out} (passed={report['passed']}, blockers={report['counts']['BLOCKER']})")
+    report = validate_contract(c_path, check_pii=args.check_pii)
+    if args.output:
+        out = Path(args.output)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"Validação ODCS gravada em: {out} (passed={report['passed']}, blockers={report['counts']['BLOCKER']})")
+    else:
+        print(json.dumps({"passed": report["passed"], "counts": report["counts"]}, ensure_ascii=False))
     return 0 if report["passed"] else 1
 
 

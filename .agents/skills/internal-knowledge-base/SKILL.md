@@ -39,4 +39,4 @@ uv run .agents/skills/internal-knowledge-base/scripts/knowledge_cli.py register 
 2. Leia o PDF diretamente com `read_file` (por faixas de páginas se for longo).
 3. Crie a nota destilada em `knowledge/<dominio>/KB-NNN-<slug>.md` seguindo rigorosamente `knowledge/templates/knowledge-note.template.md` (incluindo citações de página/seção, dinâmicas/processos e matriz de premissas).
 4. Mova o PDF original de `knowledge/inbox/` para `knowledge/<dominio>/` (se o usuário quiser manter o original junto) e execute `register` + `index`.
-5. Se a nota indicar `candidate_for_skill: true` ou `candidate_for_rule: true`, sinalize ao `skill-curator`.
+5. Se a nota indicar `candidate_for_skill: true` ou `candidate_for_rule: true`, sinalize ao a curadoria offline (`ops/curate_lessons.py`).

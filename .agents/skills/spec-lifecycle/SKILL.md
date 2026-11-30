@@ -1,37 +1,24 @@
 ---
 name: spec-lifecycle
-description: >-
-  Gerencia o ciclo de vida completo de SPECs de dados (Engenharia, Ciência de Dados/Estatística e Analytics).
-  Use quando precisar criar uma nova demanda operacional como SPEC, validar conformidade estrutural,
-  avançar transições de status governadas ou arquivar uma SPEC concluída.
+description: >
+  Ciclo de vida de SPECs v2.2: criação a partir do template da metodologia, sincronização SSOT SPEC.md <-> plan.json,
+  validação determinística do plano e transições da FSM faseada (submit, review, approve, next, revise, abort).
 ---
 
-# Skill: Spec Lifecycle (Spec-Driven Data Operations)
+# Skill: Ciclo de Vida de SPECs (v2.2)
 
-## Visão Geral
-Garante que todo fluxo de trabalho operacional nasça padronizado em `specs/active/` a partir dos templates oficiais e respeite rigorosamente a máquina de estados:
-`DRAFT -> LITERATURE_CHECK -> PLANNED -> REVIEWED -> CRITIQUED -> APPROVED -> EXECUTING -> VERIFIED -> COMPLETED`.
+| Passo | Comando |
+| :--- | :--- |
+| Criar | `python .agents/workflows/data_task_orchestrator.py init --spec-id SPEC-YYYY-NNN --title "..." [--methodology crisp-dm] [--execution-mode auto] [--lgpd]` |
+| Esclarecer (opcional) | `data_task_orchestrator.py clarify --spec-id <ID> --questions 3` → `clarify --spec-id <ID> --resolve` |
+| Sincronizar (SSOT) | `python .agents/workflows/spec_cli.py sync --spec-id <ID> [--from-spec \| --from-plan \| --check]` |
+| Validar plano | `python .agents/workflows/validate_plan.py specs/active/<ID>/plan.json` |
+| Cenários | `data_task_orchestrator.py accept-scenarios --spec-id <ID> --ids TS-P1-01` / `dismiss-scenarios` |
+| Enviar p/ revisão | `data_task_orchestrator.py submit --spec-id <ID>` (`DRAFT → IN_REVIEW`) |
+| Veredito crítico | `data_task_orchestrator.py review --spec-id <ID> --verdict APPROVED` (só `governance-critic`) |
+| *Spec Lock* | `data_task_orchestrator.py approve --spec-id <ID>` (`→ LOCKED`) |
+| Executar fases | `data_task_orchestrator.py next --spec-id <ID>` (repita; cada chamada avança até precisar de agente/humano) |
+| Replanejar / abortar | `data_task_orchestrator.py revise --spec-id <ID>` / `abort` |
 
-## CLI Determinística (`scripts/spec_cli.py`)
-Sempre execute via `uv run` (ou `python`):
-
-1. **Criar nova SPEC a partir de template:**
-   ```powershell
-   uv run .agents/skills/spec-lifecycle/scripts/spec_cli.py create --type engineering --slug ingestao-pedidos-s3-fabric --clouds aws,azure-fabric
-   ```
-   Tipos suportados: `engineering`, `science`, `analytics`, `mlops`, `runtime`.
-
-2. **Validar estrutura e pré-requisitos de uma SPEC:**
-   ```powershell
-   uv run .agents/skills/spec-lifecycle/scripts/spec_cli.py validate --spec specs/active/SPEC-001-exemplo-cross-cloud-churn.md
-   ```
-
-3. **Avançar status respeitando a máquina de estados (proíbe pular fases):**
-   ```powershell
-   uv run .agents/skills/spec-lifecycle/scripts/spec_cli.py transition --spec specs/active/SPEC-001-exemplo-cross-cloud-churn.md --to PLANNED
-   ```
-
-4. **Arquivar SPEC concluída (`COMPLETED`):**
-   ```powershell
-   uv run .agents/skills/spec-lifecycle/scripts/spec_cli.py archive --spec specs/active/SPEC-001-exemplo-cross-cloud-churn.md
-   ```
+Arquivos: `specs/active/<ID>/{SPEC.md, plan.json, state.json, research_notes.md, reviews/}`.
+`state.json` é gerido exclusivamente pela FSM — nunca edite à mão.

@@ -16,8 +16,9 @@ Este diretório segue o padrão de mercado para **Produtos de Dados**: **Python 
    - Pipelines devem ser reexecutáveis sem duplicar registros (`MERGE`, overwrite por partição, checkpoints).
    - Toda entrega em `src/data_products/` exige testes determinísticos em `tests/` executáveis via `pytest` em sandbox (schema/contrato, nulos, edge cases, API contract ou diagnósticos estatísticos) e código limpo no `ruff`.
 4. **Reprodutibilidade & Separação de EDA:**
-   - Notebooks em `notebooks/` servem **apenas para EDA**; código de produção vive exclusivamente em `src/data_products/`.
+   - Entregáveis DS/Analytics são `.ipynb` por padrão em `notebooks/<SPEC-ID>/` (verificados por `verify_notebook.py`);
+     com `deliverable_format: python`, o módulo vive em `src/data_products/<area>/`. Serving/produtização sempre em `src/data_products/mlops/`.
    - Fixe `random_state` / seeds e separe treino/validação/teste (OOT para séries temporais).
-5. **Segurança & TLS (`RULE-00` / `RULE-05`):**
+5. **Segurança & TLS (`RULE-00` / `RULE-02`):**
    - Zero segredos hardcoded (use `AzureCliCredential`, `aws login`, Key Vault / Secrets Manager).
    - Use `RuntimeConfig.from_env().tls_verify_arg()` para HTTP/REST — **nunca** `verify=False`.

@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Antigravity Stop hook (Modo Dual: grava em ops/telemetry do workspace ou PLUGIN_DATA)."""
+"""Antigravity Stop hook (Modo Dual: grava em ops/telemetry do workspace ou PLUGIN_DATA).
+
+v2.2: também expõe a checagem determinística de higiene de saída usada pelo `final_integrity_check`
+da FSM: `python stop_gate.py --integrity-check --workspace <ws> [--spec-id <id>]` (exit 0 = íntegro).
+Detecta arquivos temporários/checkpoints esquecidos em `outputs/`, `notebooks/` e `tests/phase_*/`.
+"""
 
 from __future__ import annotations
 
@@ -30,7 +35,33 @@ def resolve_telemetry_path(workspace_root: Path) -> Path:
     return ws_tel_dir / "events.jsonl"
 
 
+TEMP_PATTERNS = ("*.tmp", "*.bak", "*.swp", "*~", ".ipynb_checkpoints")
+
+
+def integrity_check(workspace_root: Path, spec_id: str = "") -> dict:
+    roots = [workspace_root / "outputs", workspace_root / "notebooks"]
+    if spec_id:
+        roots = [workspace_root / "outputs" / spec_id, workspace_root / "notebooks" / spec_id]
+    roots += sorted((workspace_root / "tests").glob("phase_*"))
+    leftovers: list[str] = []
+    for root in roots:
+        if not root.exists():
+            continue
+        for pat in TEMP_PATTERNS:
+            for hit in root.rglob(pat):
+                leftovers.append(hit.relative_to(workspace_root).as_posix())
+    return {"passed": not leftovers, "temporaryArtifacts": sorted(set(leftovers))}
+
+
 def main() -> None:
+    if "--integrity-check" in sys.argv:
+        argv = sys.argv[1:]
+        ws = Path(argv[argv.index("--workspace") + 1]) if "--workspace" in argv else Path.cwd()
+        spec_id = argv[argv.index("--spec-id") + 1] if "--spec-id" in argv else ""
+        report = integrity_check(ws, spec_id)
+        sys.stdout.write(json.dumps(report, ensure_ascii=False))
+        raise SystemExit(0 if report["passed"] else 1)
+
     raw = sys.stdin.read().strip()
     if raw:
         try:
