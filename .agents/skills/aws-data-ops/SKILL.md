@@ -1,7 +1,7 @@
 ---
 name: aws-data-ops
 description: >-
-  Padrões operacionais, integração MCP (aws-mcp), segurança e FinOps para AWS Data Platform
+  Padrões operacionais, integração MCP (aws-mcp), segurança e performance para AWS Data Platform
   (Amazon S3, Apache Iceberg / Delta Lake, AWS Glue Data Catalog/ETL, Amazon Athena, IAM Least Privilege
   e controle de Egress para Azure/Fabric). Use ao planejar, revisar ou implementar cargas de trabalho na AWS.
 ---

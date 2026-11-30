@@ -1,0 +1,206 @@
+{
+  "schema_version": "2.2",
+  "spec_id": "SPEC-2026-902",
+  "title": "Golden 02 — Propensão de inadimplência com LGPD (stepped)",
+  "status": "DRAFT",
+  "methodology": "dama-dmbok",
+  "execution_mode": "stepped",
+  "ceremony": "standard",
+  "default_ds_deliverable_format": "notebook",
+  "lgpd_enabled": true,
+  "intake_summary": {
+    "clarification_rounds": 1,
+    "assumptions": [
+      "Base legal: execução de contrato (Art. 7º, V).",
+      "CPF pseudonimizado com hash e sal fora do Git."
+    ]
+  },
+  "triage_assessment": {
+    "modifies_existing_artifact_only": false,
+    "no_odcs_contract_breaking_change": true,
+    "no_new_ml_model_or_gold_table": false,
+    "creates_new_data_product": true,
+    "changes_gold_schema_or_kpi_formula": false,
+    "involves_statistical_modeling_or_ml": true,
+    "crosses_multiple_domains": true,
+    "rationale": "Modelo preditivo novo sobre base com CPF (LGPD ativo) e produtização em Python."
+  },
+  "methodology_coverage": [
+    {
+      "domain": "Data Governance",
+      "status": "APPLICABLE",
+      "justification": "Gates human_checkpoint e veto de privacidade."
+    },
+    {
+      "domain": "Data Architecture",
+      "status": "N/A",
+      "justification": "Fora do escopo desta demanda."
+    },
+    {
+      "domain": "Data Modeling & Design",
+      "status": "N/A",
+      "justification": "Fora do escopo desta demanda."
+    },
+    {
+      "domain": "Data Storage & Operations",
+      "status": "APPLICABLE",
+      "justification": "Módulo Python de scoring (P2)."
+    },
+    {
+      "domain": "Data Security",
+      "status": "APPLICABLE",
+      "justification": "Módulo LGPD: pseudonimização de cpf antes da análise."
+    },
+    {
+      "domain": "Data Integration & Interoperability",
+      "status": "N/A",
+      "justification": "Fora do escopo desta demanda."
+    },
+    {
+      "domain": "Document & Content Management",
+      "status": "APPLICABLE",
+      "justification": "Notebook narrativo P1 com KB-NNN."
+    },
+    {
+      "domain": "Reference & Master Data",
+      "status": "N/A",
+      "justification": "Fora do escopo desta demanda."
+    },
+    {
+      "domain": "Data Warehousing & BI",
+      "status": "N/A",
+      "justification": "Fora do escopo desta demanda."
+    },
+    {
+      "domain": "Metadata Management",
+      "status": "APPLICABLE",
+      "justification": "Linhagem do score até a origem."
+    },
+    {
+      "domain": "Data Quality",
+      "status": "APPLICABLE",
+      "justification": "verify_notebook, check_leakage e scan_pii_outputs."
+    }
+  ],
+  "adrs": [
+    {
+      "id": "ADR-001",
+      "decision": "P1 em Jupyter Notebook (.ipynb) e P2 em Python (.py)",
+      "rationale": "Exploração auditável em notebook e scoring estável em módulo testável.",
+      "alternatives_rejected": [
+        "Tudo em notebook",
+        "Tudo em .py"
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "phase_id": "P1",
+      "name": "EDA e modelagem em notebook com dados pessoais",
+      "methodology_domains": [
+        "Document & Content Management",
+        "Data Quality",
+        "Data Security"
+      ],
+      "handles_personal_data": true,
+      "deliverable_format": "notebook",
+      "gate_mode": "human_checkpoint",
+      "max_phase_retries": 2,
+      "tasks": [
+        {
+          "id": "P1-T1",
+          "title": "Notebook de propensão com pseudonimização de CPF",
+          "owner_agent": "data-scientist",
+          "skills": [
+            "eda-diagnostics",
+            "feature-engineering",
+            "oot-calibration-validation"
+          ],
+          "methodology_domain": "Data Quality",
+          "depends_on": [],
+          "artifacts_out": [
+            "notebooks/SPEC-2026-902/P1_propensao.ipynb",
+            "outputs/SPEC-2026-902/P1_metrics.json"
+          ],
+          "verification_cmd": "uv run python .agents/skills/statistical-diagnostics-runner/scripts/verify_notebook.py --fresh-kernel --timeout 300 notebooks/SPEC-2026-902/P1_propensao.ipynb",
+          "definition_of_done": "Notebook executa em kernel limpo, sem leakage e sem PII em outputs.",
+          "kb_references": [
+            "KB-001"
+          ]
+        }
+      ],
+      "test_scenarios": [
+        {
+          "id": "TS-P1-01",
+          "status": "suggested",
+          "type": "contract_and_pii",
+          "given": "Notebook com coluna cpf na origem",
+          "when": "scan_pii_outputs.py varre outputs e células",
+          "then": "Nenhum CPF em texto claro",
+          "mapped_test_file": "tests/specs/SPEC-2026-902/phase_p1/test_no_pii.py::test_outputs_have_no_cpf"
+        },
+        {
+          "id": "TS-P1-02",
+          "status": "suggested",
+          "type": "adversarial_edge",
+          "given": "Notebook com %%sql, %matplotlib e !echo",
+          "when": "check_leakage.py analisa o .ipynb",
+          "then": "Sem SyntaxError e com vazamento real reportado"
+        }
+      ],
+      "validation_flow": {
+        "base_checks": [
+          "uv run python .agents/skills/ml-leakage-and-oot-guard/scripts/check_leakage.py notebooks/SPEC-2026-902/P1_propensao.ipynb",
+          "uv run python .agents/skills/lgpd-privacy-compliance/scripts/scan_pii_outputs.py outputs/SPEC-2026-902 notebooks/SPEC-2026-902"
+        ],
+        "run_accepted_scenarios_only": true,
+        "run_prior_phase_regression": false,
+        "require_critic_review": true
+      }
+    },
+    {
+      "phase_id": "P2",
+      "name": "Scoring produtizado em Python",
+      "methodology_domains": [
+        "Data Storage & Operations",
+        "Metadata Management",
+        "Data Governance"
+      ],
+      "handles_personal_data": true,
+      "deliverable_format": "python",
+      "gate_mode": "human_checkpoint",
+      "max_phase_retries": 2,
+      "tasks": [
+        {
+          "id": "P2-T1",
+          "title": "Módulo de scoring determinístico tipado",
+          "owner_agent": "data-scientist",
+          "skills": [
+            "statistical-modeling"
+          ],
+          "methodology_domain": "Data Storage & Operations",
+          "depends_on": [
+            "P1-T1"
+          ],
+          "artifacts_out": [
+            "src/data_products/science/propensao/score.py",
+            "outputs/SPEC-2026-902/P2_metrics.json"
+          ],
+          "verification_cmd": "uv run pytest tests/unit -q -k propensao",
+          "definition_of_done": "Funções puras tipadas com entrypoint determinístico.",
+          "deliverable_format": "python"
+        }
+      ],
+      "test_scenarios": [],
+      "validation_flow": {
+        "base_checks": [
+          "uv run python .agents/skills/ml-leakage-and-oot-guard/scripts/check_leakage.py src/data_products/science/propensao",
+          "uv run python .agents/skills/lgpd-privacy-compliance/scripts/scan_pii_outputs.py outputs/SPEC-2026-902"
+        ],
+        "run_accepted_scenarios_only": true,
+        "run_prior_phase_regression": true,
+        "require_critic_review": true
+      }
+    }
+  ]
+}

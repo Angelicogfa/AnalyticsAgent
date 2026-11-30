@@ -17,10 +17,10 @@ Quando o harness `analytics-agent` estiver instalado como **Plugin Global** (`~/
    uvx --python 3.12 --from git+https://github.com/Angelicogfa/AnalyticsAgent analytics-agent-warmup init-workspace --workspace .
    ```
    *(Ou, se executado localmente a partir do plugin/clone: `python scripts/warmup.py init-workspace --workspace .`)*
-2. **Validar ambiente MCP, Python 3.11/3.12 e TLS (`RULE-05`):**
+2. **Validar ambiente MCP, Python 3.11/3.12 e TLS (`RULE-02`):**
    - Execute `multicloud-mcp-runtime` (`verify_mcp_env.py --output ops/telemetry/mcp_env_check.json`).
 3. **Abrir a primeira SPEC (`spec-lifecycle`):**
-   - Crie a SPEC em `specs/active/SPEC-001-<slug>.md` a partir de `specs/templates/` e inicie o ciclo governado.
+   - Crie a SPEC com `python <plugin>/workflows/data_task_orchestrator.py init --spec-id SPEC-YYYY-NNN --title "..."` e inicie o ciclo faseado.
 
 ## Atualização Contínua do Plugin Global (Pull em 1 Comando)
 Sempre que houver novas skills, regras ou agentes no repositório central `AnalyticsAgent`, atualize globalmente sem tocar nos seus projetos:

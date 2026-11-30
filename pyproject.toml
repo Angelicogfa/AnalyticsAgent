@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "analytics-agent-data-products"
-version = "0.1.0"
+version = "2.2.0"
 description = "Template aberto de repositório agêntico multi-cloud (Microsoft Fabric + AWS) para produtos de dados (Engenharia, Ciência de Dados, Estatística, Analytics/PBIP e MLOps)."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -58,11 +58,20 @@ contracts = [
   "pyyaml>=6.0.2",
   "pydantic>=2.8.0",
 ]
+# Execução determinística de notebooks em kernel limpo (verify_notebook.py)
+notebooks = [
+  "nbclient>=0.10.0",
+  "nbformat>=5.10.0",
+  "ipykernel>=6.29.0",
+]
 
 [dependency-groups]
 dev = [
   "pytest>=8.3.0",
   "ruff>=0.7.0",
+  "nbclient>=0.10.0",
+  "nbformat>=5.10.0",
+  "ipykernel>=6.29.0",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -70,7 +79,7 @@ packages = ["src/data_products"]
 
 [tool.ruff]
 target-version = "py312"
-line-length = 110
+line-length = 120
 src = ["src", "tests"]
 
 [tool.ruff.lint]
@@ -78,9 +87,21 @@ select = ["E", "F", "I", "B", "UP", "S"]
 ignore = [
   "S101",  # assert permitido em testes e invariantes internas
   "S603",  # subprocess controlado em CLIs determinísticas do harness
+  "S607",  # binários resolvidos via PATH em CLIs do harness (git, uv)
+  "UP017", # datetime.timezone.utc mantido por compatibilidade com Python 3.10+ (hooks stdlib)
+  "E501",  # mensagens de diagnóstico longas em PT-BR (line-length segue como referência de formatação)
 ]
 
+[tool.ruff.lint.per-file-ignores]
+# Script run_workflow: globais injetados pelo runtime Antigravity (args, agent, phase, log, pipeline, WORKSPACES)
+# e await no topo do módulo.
+".agents/workflows/phased_workflow.py" = ["F821", "F704", "PLE1142"]
+# Hooks nunca podem quebrar a sessão do agente: falhas de telemetria são silenciadas de propósito.
+".agents/hooks/*.py" = ["S110"]
+
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 testpaths = ["tests"]
-addopts = "-ra -q"
+# importlib: testes de cenários de SPECs diferentes podem ter o mesmo nome de arquivo sem colisão de módulo
+addopts = "-ra -q --import-mode=importlib"
+norecursedirs = ["tests/evals", ".venv", "node_modules"]

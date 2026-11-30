@@ -3,7 +3,7 @@ name: pdf-to-kb-distiller
 description: >-
   Fluxo rápido de destilação de PDFs depositados em knowledge/inbox/ em notas estruturadas KB-NNN
   com citações de página, registro em knowledge/catalog.json e reindexação SQLite FTS5.
-  Otimizada para Gemini 4 Hydrogen (literature-researcher e skill-curator).
+  Otimizada para Gemini 4 Hydrogen (knowledge-researcher).
 ---
 
 # Skill: PDF-to-Knowledge Distiller (Hydrogen)

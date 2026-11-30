@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 PLUGIN_NAME = "analytics-agent"
-PLUGIN_VERSION = "0.2.0"
+PLUGIN_VERSION = "2.2.0"
 REPO_HOMEPAGE = "https://github.com/Angelicogfa/AnalyticsAgent"
 DEFAULT_REPO_URL = "https://github.com/Angelicogfa/AnalyticsAgent.git"
 MAX_RULE_FILE_BYTES = 24_000
@@ -67,7 +67,8 @@ def sync_git_repo(repo_url: str, cache_dir: Path, branch: str | None = None) -> 
     return cache_dir
 
 
-def build_consolidated_rules(source_root: Path) -> str:
+def build_consolidated_rules(source_root: Path, org_dir: Path | None = None) -> str:
+    """AGENTS.md + regras do projeto + (opcional) regras da organização, aplicadas por último."""
     parts: list[str] = []
     root_agents = source_root / "AGENTS.md"
     if root_agents.exists():
@@ -76,6 +77,9 @@ def build_consolidated_rules(source_root: Path) -> str:
     rules_dir = source_root / ".agents" / "rules"
     if rules_dir.exists():
         for rf in sorted(rules_dir.glob("*.md")):
+            parts.append(rf.read_text(encoding="utf-8").strip())
+    if org_dir and (org_dir / "rules").is_dir():
+        for rf in sorted((org_dir / "rules").glob("*.md")):
             parts.append(rf.read_text(encoding="utf-8").strip())
 
     combined = "\n\n---\n\n".join(parts) + "\n"
@@ -88,7 +92,9 @@ def build_consolidated_rules(source_root: Path) -> str:
     return combined
 
 
-def assemble_plugin(source_root: Path, target_dir: Path, include_mcp: bool = True) -> dict:
+def assemble_plugin(
+    source_root: Path, target_dir: Path, include_mcp: bool = True, org_dir: Path | None = None
+) -> dict:
     """Monta o bundle nativo de Plugin do Antigravity a partir da fonte única (.agents/)."""
     agents_src = source_root / ".agents"
     if not agents_src.exists():
@@ -103,8 +109,9 @@ def assemble_plugin(source_root: Path, target_dir: Path, include_mcp: bool = Tru
         "name": PLUGIN_NAME,
         "displayName": "AnalyticsAgent Multi-Cloud Data Operator",
         "description": (
-            "Rede cooperativa de 22 agentes (4 Domain Managers + 12 sub-operadores leaf), 20 skills, "
-            "regras P0/FinOps, hooks determinísticos e MCPs para Microsoft Fabric, AWS e Power BI PBIP."
+            "Squad plana de 7 agentes (Hub-and-Spoke) com permissões disjuntas, planejamento faseado SSOT "
+            "(SPEC.md + plan.json), metodologia pluggable (DAMA-DMBOK2 padrão), LGPD opt-in, hooks "
+            "determinísticos e MCPs para Microsoft Fabric, AWS e Power BI PBIP."
         ),
         "version": PLUGIN_VERSION,
         "homepage": REPO_HOMEPAGE,
@@ -127,7 +134,7 @@ def assemble_plugin(source_root: Path, target_dir: Path, include_mcp: bool = Tru
     # 2. Rules consolidadas (< 24 KB garantido)
     rules_dir = target_dir / "rules"
     rules_dir.mkdir(parents=True, exist_ok=True)
-    consolidated_rules = build_consolidated_rules(source_root)
+    consolidated_rules = build_consolidated_rules(source_root, org_dir)
     (rules_dir / "AGENTS.md").write_text(consolidated_rules, encoding="utf-8")
 
     # 3. Agents achatados em 1 nível (descoberta 100% nativa em plugins Antigravity)
@@ -152,9 +159,32 @@ def assemble_plugin(source_root: Path, target_dir: Path, include_mcp: bool = Tru
         (target_dir / "ops" / "governance").mkdir(parents=True, exist_ok=True)
         shutil.copy2(policy_src, target_dir / "ops" / "governance" / "policy.json")
 
-    # 6. Workflows + templates de referência (para init-workspace sem precisar do repo original)
+    # 6. Workflows, configuração v2.2, metodologias pluggables e schema do plano
     if (agents_src / "workflows").exists():
         shutil.copytree(agents_src / "workflows", target_dir / "workflows")
+    if (agents_src / "lib").exists():
+        shutil.copytree(agents_src / "lib", target_dir / "lib", ignore=shutil.ignore_patterns("__pycache__"))
+    # Padrões organizacionais opcionais: empacotados em <plugin>/org/ e aplicados sobre os do projeto
+    if org_dir:
+        if not org_dir.is_dir():
+            raise FileNotFoundError(f"Diretório de overlay organizacional não encontrado: {org_dir}")
+        shutil.copytree(org_dir, target_dir / "org", ignore=shutil.ignore_patterns("__pycache__"))
+    if (agents_src / "config.json").exists():
+        shutil.copy2(agents_src / "config.json", target_dir / "config.json")
+    if (agents_src / "methodologies").exists():
+        shutil.copytree(agents_src / "methodologies", target_dir / "methodologies")
+    schema_src = source_root / "specs" / "schemas"
+    if schema_src.exists():
+        shutil.copytree(schema_src, target_dir / "schemas")
+    # Filtro de coleta dos testes de cenários por SPEC (tests/specs/conftest.py) para workspaces externos
+    specs_tests_src = source_root / "tests" / "specs"
+    if specs_tests_src.exists():
+        dst = target_dir / "templates" / "tests_specs"
+        dst.mkdir(parents=True, exist_ok=True)
+        for name in ("conftest.py", "README.md"):
+            if (specs_tests_src / name).exists():
+                shutil.copy2(specs_tests_src / name, dst / name)
+    # Templates de referência (para init-workspace sem precisar do repo original)
     for tpl_rel in ("specs/templates", "contracts/templates", "knowledge/templates"):
         src_tpl = source_root / tpl_rel
         if src_tpl.exists():
@@ -176,6 +206,7 @@ def assemble_plugin(source_root: Path, target_dir: Path, include_mcp: bool = Tru
         "rulesBytes": len(consolidated_rules.encode("utf-8")),
         "mcpServers": mcp_servers,
         "hooksEnabled": True,
+        "orgOverlay": org_dir.name if org_dir else None,
     }
 
 
@@ -203,7 +234,7 @@ def run_warmup_checks(source_root: Path | None) -> dict:
 
     return {
         "pythonVersion": f"{v.major}.{v.minor}.{v.micro}",
-        "pythonRule05Compatible": (v.major, v.minor) < (3, 13),
+        "pythonRuntimeCompatible": (v.major, v.minor) < (3, 13),
         "tlsCompliant": tls_ok,
         "binariesOnPath": binaries,
         "knowledgeIndexWarmed": kb_indexed,
@@ -224,7 +255,8 @@ def cmd_install(args: argparse.Namespace) -> int:
             source_root = sync_git_repo(DEFAULT_REPO_URL, Path(args.cache_dir), branch=args.branch or None)
 
     target_dir = Path(args.target_dir).expanduser().resolve()
-    bundle_info = assemble_plugin(source_root, target_dir, include_mcp=not args.no_mcp)
+    org_dir = Path(args.org_dir).expanduser().resolve() if args.org_dir else None
+    bundle_info = assemble_plugin(source_root, target_dir, include_mcp=not args.no_mcp, org_dir=org_dir)
     warmup_info = run_warmup_checks(source_root)
 
     report = {
@@ -243,7 +275,7 @@ def cmd_install(args: argparse.Namespace) -> int:
         f"Plugin '{PLUGIN_NAME}' instalado/atualizado em: {target_dir}\n"
         f"  Agentes: {bundle_info['agentsBundled']} | Skills: {bundle_info['skillsBundled']} | "
         f"Rules: {bundle_info['rulesBytes']} bytes | MCPs: {', '.join(bundle_info['mcpServers']) or 'none'}\n"
-        f"  Warmup: Python {warmup_info['pythonVersion']} (RULE-05 ok={warmup_info['pythonRule05Compatible']}), "
+        f"  Warmup: Python {warmup_info['pythonVersion']} (RULE-02 ok={warmup_info['pythonRuntimeCompatible']}), "
         f"TLS ok={warmup_info['tlsCompliant']}\n"
         f"  Relatório: {out_path}"
     )
@@ -258,6 +290,9 @@ def cmd_init_workspace(args: argparse.Namespace) -> int:
     dirs = [
         "specs/active",
         "specs/archive",
+        "specs/schemas",
+        "notebooks",
+        "outputs",
         "contracts",
         "knowledge/inbox",
         "knowledge/data-science",
@@ -270,7 +305,7 @@ def cmd_init_workspace(args: argparse.Namespace) -> int:
         "src/data_products/science",
         "src/data_products/analytics/pbip",
         "src/data_products/mlops",
-        "tests",
+        "tests/unit",
     ]
     created_dirs: list[str] = []
     for d in dirs:
@@ -316,6 +351,37 @@ def cmd_init_workspace(args: argparse.Namespace) -> int:
             shutil.copytree(src_t, dst_t)
             copied_templates += 1
 
+    # tests/specs/conftest.py: no pytest geral só entram testes de cenários de fases concluídas
+    tests_specs_src = plugin_dir / "templates" / "tests_specs"
+    if not tests_specs_src.exists() and detect_local_repo_root():
+        tests_specs_src = detect_local_repo_root() / "tests" / "specs"
+    if tests_specs_src.exists():
+        (ws / "tests" / "specs").mkdir(parents=True, exist_ok=True)
+        for name in ("conftest.py", "README.md"):
+            src_f, dst_f = tests_specs_src / name, ws / "tests" / "specs" / name
+            if src_f.exists() and not dst_f.exists():
+                shutil.copy2(src_f, dst_f)
+
+    # Templates de SPEC das metodologias pluggables + schema do plano (v2.2)
+    meth_root = plugin_dir / "methodologies"
+    schema_root = plugin_dir / "schemas"
+    local_root = detect_local_repo_root()
+    if not meth_root.exists() and local_root:
+        meth_root = local_root / ".agents" / "methodologies"
+        schema_root = local_root / "specs" / "schemas"
+    if meth_root.exists():
+        (ws / "specs" / "templates").mkdir(parents=True, exist_ok=True)
+        for tpl in sorted(meth_root.glob("*/spec-template.md")):
+            dst = ws / "specs" / "templates" / f"{tpl.parent.name}.spec-template.md"
+            if not dst.exists():
+                shutil.copy2(tpl, dst)
+                copied_templates += 1
+    if schema_root.exists():
+        for sch in sorted(schema_root.glob("*.json")):
+            dst = ws / "specs" / "schemas" / sch.name
+            if not dst.exists():
+                shutil.copy2(sch, dst)
+
     result = {
         "workspace": str(ws),
         "createdDirectories": len(created_dirs),
@@ -349,6 +415,8 @@ def cmd_status(args: argparse.Namespace) -> int:
         "rulesBytes": rules_file.stat().st_size if rules_file.exists() else 0,
         "mcpServers": mcps,
         "hooksPresent": (target_dir / "hooks.json").exists(),
+        "orgOverlay": json.loads((target_dir / "org" / "org.json").read_text(encoding="utf-8")).get("id")
+        if (target_dir / "org" / "org.json").exists() else None,
     }
     print(json.dumps(info, ensure_ascii=False, indent=2))
     return 0
@@ -368,6 +436,10 @@ def main() -> int:
     p_inst.add_argument("--cache-dir", default=str(default_source_cache_dir()), help="Cache local do clone Git")
     p_inst.add_argument("--target-dir", default=str(default_plugin_dir()), help="Diretório destino do plugin Antigravity")
     p_inst.add_argument("--no-mcp", action="store_true", help="Instala o plugin sem mcp_config.json")
+    p_inst.add_argument(
+        "--org-dir", default="",
+        help="Overlay opcional de padrões organizacionais (org.json, config.json, policy.json, rules/*.md)",
+    )
     p_inst.add_argument("--output", default="", help="Caminho opcional do relatório JSON de warmup")
     p_inst.set_defaults(func=cmd_install)
 

@@ -1,26 +1,27 @@
 {
   "name": "data-task-orchestrator",
-  "description": "Orquestrador multi-agente para tarefas de Engenharia de Dados, Ciência de Dados, Estatística e Analytics (Microsoft Fabric + AWS) com ciclo obrigatório Literatura -> Plano -> Revisão -> Crítica -> Auditoria (VETO) -> Execução -> Verificação -> Curadoria.",
-  "entry": "data_task_orchestrator.py",
+  "description": "Execução faseada governada (v2.2): Intake -> Triagem -> SPEC.md + plan.json (SSOT) -> governance-critic -> Spec Lock -> loop de fases (PHASE_TEST_SCAFFOLD -> EXECUTING -> VALIDATING -> GATE) -> final_integrity_check determinístico. Transições delegadas à FSM data_task_orchestrator.py.",
+  "entry": "phased_workflow.py",
   "args": {
     "type": "object",
-    "required": ["spec_path"],
+    "required": ["spec_id"],
     "properties": {
-      "spec_path": {
+      "spec_id": {
         "type": "string",
-        "description": "Caminho relativo ou absoluto para a SPEC em specs/active/SPEC-NNN-*.md"
+        "pattern": "^SPEC-[0-9]{4}-[0-9]{3,}$",
+        "description": "ID da SPEC em specs/active/<SPEC-ID>/ (SPEC.md + plan.json + state.json)."
       },
       "execute": {
         "type": "boolean",
         "default": false,
-        "description": "Se false (padrão HITL), para após a aprovação do plano pelo governance-auditor para revisão humana. Se true, executa as tarefas aprovadas."
+        "description": "Se false (padrão HITL), para após o veredito do governance-critic aguardando o Spec Lock humano. Se true, vale como autorização humana explícita para o Spec Lock desta execução; as fases seguem o gate efetivo (stepped => aprovação humana a cada fase)."
       },
-      "max_plan_cycles": {
+      "max_iterations": {
         "type": "integer",
-        "default": 3,
+        "default": 40,
         "minimum": 1,
-        "maximum": 3,
-        "description": "Circuit breaker: máximo de ciclos Plano -> Revisão -> Crítica -> Auditoria."
+        "maximum": 60,
+        "description": "Limite de chamadas `next` do loop de fases neste run (independente do orçamento de tool calls auto_mode_boundaries.max_tool_calls_per_spec, aplicado pelo security_gate)."
       }
     }
   }

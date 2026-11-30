@@ -1,7 +1,7 @@
 ---
 name: mlops-serving-ops
 description: >-
-  Padrões operacionais, segurança e FinOps para Backend de Dados/IA e MLOps Multi-Cloud
+  Padrões operacionais, segurança e performance para Backend de Dados/IA e MLOps Multi-Cloud
   (Microsoft Fabric MLflow / Azure Container Apps e AWS SageMaker / ECS / Lambda / Model Registry).
   Use ao planejar, revisar ou implementar APIs de inferência, empacotamento de modelos, CI/CD/CT,
   monitoramento de drift e estratégias de rollout/rollback.
@@ -9,8 +9,8 @@ description: >-
 
 # Skill: Backend & MLOps Serving Operations
 
-## Checklist Arquitetural e FinOps
-1. **Escolha do Padrão de Inferência (FinOps First):**
+## Checklist Arquitetural
+1. **Escolha do Padrão de Inferência (Batch/Serverless First):**
    - **Batch Scoring** (padrão preferencial quando SLA >= horas): Fabric Spark ou AWS Glue/SageMaker Batch Transform gravando na camada Gold (custo muito menor que endpoint 24/7).
    - **Serverless Inference:** AWS Lambda / SageMaker Serverless / Azure Container Apps (scale-to-zero) para tráfego intermitente ou baixo volume.
    - **Real-Time Dedicado:** Apenas quando há requisito comprovado de baixa latência contínua (p95/p99 documentado na SPEC), sempre com auto-scaling e política de *scale-down* fora de pico.

@@ -24,4 +24,4 @@ Assegurar que toda decisão analítica, estatística ou de engenharia de dados n
    | Premissa | Tipo (Estatística / Distribuição / Operacional) | Teste Diagnóstico Determinístico | Critério de Reprovação | Plano B (Literatura) |
    | :--- | :--- | :--- | :--- | :--- |
 5. **Entrega na SPEC:**
-   - Insira o resumo diretamente na seção `## 3. Parecer de Literatura e Premissas` da SPEC ativa e sinalize explicitamente o que o `planner-architect` **deve** incluir como etapa obrigatória antes da modelagem/transformação final.
+   - Insira o resumo diretamente na seção `## 3. Parecer de Literatura e Premissas` da SPEC ativa e sinalize explicitamente o que o `orchestrator-architect` **deve** incluir como etapa obrigatória antes da modelagem/transformação final.

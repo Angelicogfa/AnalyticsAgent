@@ -2,7 +2,7 @@
 name: tmdl-bulk-refactor
 description: >-
   Protocolo de padronização e refatoração em lote de arquivos TMDL (.SemanticModel/definition/*.tmdl)
-  otimizado para Gemini 4 Hydrogen (analytics-bi-specialist) via powerbi-modeling-mcp e edição estruturada,
+  otimizado para Gemini 4 Hydrogen (analytics-bi-engineer) via powerbi-modeling-mcp e edição estruturada,
   seguido obrigatoriamente de pbip_precheck.py.
 ---
 

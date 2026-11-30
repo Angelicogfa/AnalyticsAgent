@@ -32,5 +32,5 @@ O agente irá:
 ---
 
 ## Como os Agentes Consomem Automaticamente
-- Na **Fase 1 (`LITERATURE_CHECK`)** de toda SPEC, o `literature-researcher` consulta **primeiro `knowledge/`** via `knowledge_cli.py search` (prioridade de metodologia interna) e depois complementa com a web.
-- Se um processo recorrente de um PDF virar rotina operacional, o `skill-curator` promove para uma **`SKILL`** (`.agents/skills/`) ou **`RULE`** (`.agents/rules/`).
+- Na **Fase 1 (`LITERATURE_CHECK`)** de toda SPEC, o `knowledge-researcher` consulta **primeiro `knowledge/`** via `knowledge_cli.py search` (prioridade de metodologia interna) e depois complementa com a web.
+- Se um processo recorrente de um PDF virar rotina operacional, o a curadoria offline (`ops/curate_lessons.py`) promove para uma **`SKILL`** (`.agents/skills/`) ou **`RULE`** (`.agents/rules/`).

@@ -1,0 +1,124 @@
+{
+  "schema_version": "2.2",
+  "spec_id": "SPEC-2026-903",
+  "title": "Golden 03 — Ajuste de formatString de medidas (fast-track)",
+  "status": "DRAFT",
+  "methodology": "dama-dmbok",
+  "execution_mode": "stepped",
+  "ceremony": "fast-track",
+  "default_ds_deliverable_format": "notebook",
+  "lgpd_enabled": false,
+  "intake_summary": {
+    "clarification_rounds": 0,
+    "assumptions": []
+  },
+  "triage_assessment": {
+    "modifies_existing_artifact_only": true,
+    "no_odcs_contract_breaking_change": true,
+    "no_new_ml_model_or_gold_table": true,
+    "creates_new_data_product": false,
+    "changes_gold_schema_or_kpi_formula": false,
+    "involves_statistical_modeling_or_ml": false,
+    "crosses_multiple_domains": false,
+    "rationale": "Só altera a formatação de medidas existentes no modelo .pbip, sem mudar fórmulas."
+  },
+  "methodology_coverage": [
+    {
+      "domain": "Data Governance",
+      "status": "APPLICABLE",
+      "justification": "Fast-track validado pela triagem booleana."
+    },
+    {
+      "domain": "Data Architecture",
+      "status": "N/A",
+      "justification": "Fora do escopo desta demanda."
+    },
+    {
+      "domain": "Data Modeling & Design",
+      "status": "N/A",
+      "justification": "Fora do escopo desta demanda."
+    },
+    {
+      "domain": "Data Storage & Operations",
+      "status": "N/A",
+      "justification": "Fora do escopo desta demanda."
+    },
+    {
+      "domain": "Data Security",
+      "status": "N/A",
+      "justification": "Fora do escopo desta demanda."
+    },
+    {
+      "domain": "Data Integration & Interoperability",
+      "status": "N/A",
+      "justification": "Fora do escopo desta demanda."
+    },
+    {
+      "domain": "Document & Content Management",
+      "status": "N/A",
+      "justification": "Fora do escopo desta demanda."
+    },
+    {
+      "domain": "Reference & Master Data",
+      "status": "N/A",
+      "justification": "Fora do escopo desta demanda."
+    },
+    {
+      "domain": "Data Warehousing & BI",
+      "status": "APPLICABLE",
+      "justification": "Padronização de formatString no TMDL existente."
+    },
+    {
+      "domain": "Metadata Management",
+      "status": "N/A",
+      "justification": "Fora do escopo desta demanda."
+    },
+    {
+      "domain": "Data Quality",
+      "status": "APPLICABLE",
+      "justification": "pbip_precheck.py sem blockers."
+    }
+  ],
+  "adrs": [],
+  "phases": [
+    {
+      "phase_id": "P1",
+      "name": "Padronização de formatString das medidas",
+      "methodology_domains": [
+        "Data Warehousing & BI",
+        "Data Governance",
+        "Data Quality"
+      ],
+      "handles_personal_data": false,
+      "deliverable_format": "pbip_tmdl",
+      "gate_mode": "auto",
+      "max_phase_retries": 2,
+      "tasks": [
+        {
+          "id": "P1-T1",
+          "title": "Aplicar formatString padrão nas medidas de receita",
+          "owner_agent": "analytics-bi-engineer",
+          "skills": [
+            "tmdl-bulk-refactor"
+          ],
+          "methodology_domain": "Data Warehousing & BI",
+          "depends_on": [],
+          "artifacts_out": [
+            "src/data_products/analytics/pbip/vendas.SemanticModel/definition/tables/medidas.tmdl"
+          ],
+          "verification_cmd": "uv run python .agents/skills/powerbi-pbip-semantic-ops/scripts/pbip_precheck.py --path src/data_products/analytics/pbip --output ops/telemetry/pbip_SPEC-2026-903.json",
+          "definition_of_done": "pbip_precheck.py com 0 blockers e formatString aplicado."
+        }
+      ],
+      "test_scenarios": [],
+      "validation_flow": {
+        "base_checks": [
+          "uv run python .agents/skills/powerbi-pbip-semantic-ops/scripts/pbip_precheck.py --path src/data_products/analytics/pbip --output ops/telemetry/pbip_SPEC-2026-903.json"
+        ],
+        "run_accepted_scenarios_only": true,
+        "run_prior_phase_regression": false,
+        "require_critic_review": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "security": {
+    "blockedCommandPatterns": [
+      {
+        "id": "ORG-EXAMPLE-NO-PUBLIC-BUCKET",
+        "pattern": "(?i)\\baws\\s+s3api\\s+put-bucket-acl\\b.*public-read",
+        "severity": "CRITICAL",
+        "decision": "deny",
+        "reason": "Padrão organizacional: buckets nunca podem ser públicos."
+      }
+    ]
+  },
+  "mcpGovernance": { "allowedServers": ["example-internal-catalog-mcp"] }
+}

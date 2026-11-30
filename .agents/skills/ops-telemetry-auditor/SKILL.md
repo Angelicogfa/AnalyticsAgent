@@ -2,14 +2,14 @@
 name: ops-telemetry-auditor
 description: >-
   Metrifica operações da rede agêntica a partir de ops/telemetry/events.jsonl e ops/patterns/repetitive_tasks_registry.json.
-  Calcula taxa de erros, bloqueios de segurança/FinOps, distribuição de uso por ferramenta/modelo e identifica tarefas repetitivas candidatas a SKILLs.
-  Use pelo governance-auditor ao auditar execuções ou gerar relatórios operacionais.
+  Calcula taxa de erros, bloqueios de segurança, distribuição de uso por ferramenta/modelo e identifica tarefas repetitivas candidatas a SKILLs.
+  Use pelo governance-critic ao auditar execuções ou gerar relatórios operacionais.
 ---
 
 # Skill: Ops Telemetry Auditor
 
 ## Visão Geral
-Converte os eventos gravados automaticamente pelos hooks (`security_finops_gate.py`, `telemetry_logger.py`, `stop_gate.py`) em um relatório objetivo de governança, segurança, custo relativo e maturidade de automação.
+Converte os eventos gravados automaticamente pelos hooks (`security_gate.py`, `telemetry_logger.py`, `stop_gate.py`) em um relatório objetivo de governança, segurança, uso relativo de modelos e maturidade de automação.
 
 ## Execução Determinística
 ```powershell

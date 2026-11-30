@@ -4,7 +4,7 @@ title: "mcp-fabric-aws-runtime"
 domain: platform-runtime
 status: APPROVED
 clouds: "multi-cloud (aws, azure-fabric)"
-owner: governance-auditor
+owner: governance-critic
 created_at: "2026-11-27"
 hitl_required: false
 ---
@@ -49,7 +49,7 @@ Declarada no plugin de workspace `.agents/plugins/multicloud-mcp-connectors/mcp_
 
 Regras operacionais:
 - **Sem duplicação:** remover definições duplicadas com o mesmo nome no escopo global de usuário.
-- **Governança de `--mode all`:** mutações via MCP exigem SPEC `APPROVED` e passam pelo gate `PreToolUse` (`.agents/hooks/security_finops_gate.py`).
+- **Governança de `--mode all`:** mutações via MCP exigem SPEC `APPROVED` e passam pelo gate `PreToolUse` (`.agents/hooks/security_gate.py`).
 - **Pinning:** caso `@latest` quebre compatibilidade, fixar versão exata no `mcp_config.json` e registrar aqui.
 
 ## 3. Parecer de Literatura e Premissas
@@ -59,7 +59,7 @@ Regras operacionais:
   - Metadados do SQL Analytics Endpoint podem ficar defasados em relação às tabelas Delta do Lakehouse, exigindo `refreshMetadata`.
   - Consultas concorrentes a `INFORMATION_SCHEMA` durante sincronização de metadados podem sofrer *deadlock* transitório.
 
-## 4. Plano Técnico e FinOps
+## 4. Plano Técnico
 ### Matriz de Problemas Conhecidos e Decisões Operacionais
 | # | Sintoma | Causa Raiz | Decisão Padrão |
 | :---: | :--- | :--- | :--- |
@@ -71,7 +71,7 @@ Regras operacionais:
 | 6 | Restrição de shell/HTTP em sandbox corporativo | Políticas de segurança/endpoint da estação. | Usar scripts Python determinísticos com `requests` + bundle CA; nunca tentar contornar bloqueios de sandbox ou proxy. |
 
 ## 5. Revisão e Crítica Adversarial
-- **TLS:** Proibido `verify=False`, `NODE_TLS_REJECT_UNAUTHORIZED=0`, `AZURE_CLI_DISABLE_CONNECTION_VERIFICATION` ou `curl -k` (enforced via `RULE-05` e `security_finops_gate.py`).
+- **TLS:** Proibido `verify=False`, `NODE_TLS_REJECT_UNAUTHORIZED=0`, `AZURE_CLI_DISABLE_CONNECTION_VERIFICATION` ou `curl -k` (enforced via `RULE-02` e `security_gate.py`).
 - **Segredos:** Nenhum token/chave persistido em arquivos, prompts ou telemetria (`verify_mcp_env.py` mascara Account IDs e nunca imprime tokens).
 - **MCP `--mode all`:** Operações destrutivas bloqueadas (`deny`) e mutáveis exigindo aprovação explícita (`force_ask`).
 

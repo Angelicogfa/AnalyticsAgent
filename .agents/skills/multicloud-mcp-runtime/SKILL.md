@@ -10,7 +10,7 @@ description: >-
 # Skill: Multi-Cloud MCP, Auth & TLS Runtime Ops
 
 ## Visão Geral
-Garante que o ambiente local esteja pronto para operar **Microsoft Fabric** (`fabric-mcp-server` via `npx`) e **AWS** (`aws-mcp` via `uvx mcp-proxy-for-aws`) usando exclusivamente credenciais do usuário (`az login` / `aws login`), sem segredos em arquivo e **sem nunca desativar verificação TLS** (`RULE-05`).
+Garante que o ambiente local esteja pronto para operar **Microsoft Fabric** (`fabric-mcp-server` via `npx`) e **AWS** (`aws-mcp` via `uvx mcp-proxy-for-aws`) usando exclusivamente credenciais do usuário (`az login` / `aws login`), sem segredos em arquivo e **sem nunca desativar verificação TLS** (`RULE-02`).
 
 ## Verificação Read-Only Determinística (`scripts/verify_mcp_env.py`)
 Execute o diagnóstico completo (100% somente leitura, saída estruturada em arquivo):

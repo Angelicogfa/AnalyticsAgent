@@ -1,215 +1,234 @@
-# AnalyticsAgent — Template Aberto (MIT) de Repositório Agêntico Multi-Cloud para Produtos de Dados
+# AnalyticsAgent v2.2 — Template Aberto (MIT) de Repositório Agêntico Multi-Cloud para Produtos de Dados
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-Um **harness agêntico** nativo para **Google Antigravity**, licenciado sob **MIT** e estruturado como **repositório template aberto** para construção de **Produtos de Dados** em padrão de mercado (**Python `src`-layout + `pyproject.toml`/`uv` + Cookiecutter Data Science v2 + Open Data Contract Standard ODCS v3.x + Power BI `.pbip`/TMDL/PBIR**), operando cooperativamente com **N agentes especializados** em **Azure (Microsoft Fabric)** e **AWS**.
+Harness agêntico nativo para **Google Antigravity** (compatível com Claude Code), estruturado como repositório
+template para **Produtos de Dados** (Python `src`-layout + `uv`, Cookiecutter Data Science v2, ODCS v3.x e Power BI
+`.pbip`/TMDL/PBIR) em **Microsoft Fabric** e **AWS**.
+
+O que mudou da v1 para a v2.2 está em [`CHANGELOG.md`](./CHANGELOG.md). A análise dos pressupostos da migração está em
+[`docs/migration/v2.2-analise-e-ajustes.md`](./docs/migration/v2.2-analise-e-ajustes.md).
 
 ---
 
-## 1. Arquitetura e Fluxo Operacional
+## 1. Arquitetura
 
-O repositório combina **Spec-Driven Development (SDD)**, **topologia Hub-and-Spoke** (evitando loops descontrolados entre agentes), **model tiering** para otimização de custos, **validação científica prévia na literatura**, **guardrails determinísticos via Hooks** e **evolução contínua (SKILLs e Earned RULES)**.
+- **7 agentes** em topologia Hub-and-Spoke de 1 nível, com **escopos de escrita disjuntos**: quem planeja (`specs/`), quem testa (`tests/specs/*/phase_*/`) e quem executa (`src/`, `notebooks/`, `contracts/`).
+- **Planejamento faseado com SSOT:** `SPEC.md` (revisão humana) ⇄ `plan.json` (contrato executável), sincronizados por `spec_cli.py sync`.
+- **FSM determinística** (`data_task_orchestrator.py`) com um único loop sobre `phases[]`. `fast-track` é só uma SPEC de fase única.
+- **Metodologia pluggable:** DAMA-DMBOK2 (padrão) ou CRISP-DM, sem alterar agentes.
+- **LGPD opt-in**, com trava determinística para a combinação `auto` + `lgpd: true`.
+- **Entregáveis DS/Analytics** em `.ipynb` por padrão (ou `.py` por escolha), verificados em kernel limpo.
 
 ```mermaid
 flowchart TD
-    U["Demanda de Dados"] --> SPEC["1. SPEC em specs/active/ (DRAFT)"]
-    SPEC --> LIT["2. literature-researcher (flash)\nBusca Web/Literatura + Premissas Estatisticas"]
-    LIT --> PLAN["3. planner-architect (pro)\nPlano em DAG + FinOps + Testes"]
-    PLAN --> CRIT["4. plan-reviewer-critic (pro)\nRevisao Tecnica + Red Team"]
-    CRIT --> GOV{"5. governance-auditor (pro)\nAuditoria RULES + policy.json\nPoder de VETO"}
-
-    GOV -- "REJECTED (ciclo <= 3)" --> PLAN
-    GOV -- "REJECTED (> 3 ciclos)" --> ESC["Circuit Breaker\nEscala ao Humano"]
-    GOV -- "APPROVED" --> HITL{"Gate HITL\nexecute=true?"}
-
-    HITL -- "false" --> WAIT["Aguarda Aprovacao Humana"]
-    HITL -- "true" --> EXEC["6. Execucao Controlada\ndata-engineer (flash)\ndata-scientist-statistician (pro)\nanalytics-bi-specialist (flash)\nbackend-mlops-specialist (flash)"]
-
-    EXEC --> VER["7. Verificacao Deterministica +\nAuditoria Final (governance-auditor)"]
-    VER --> CUR["8. skill-curator (flash)\nTarefa repetitiva -> SKILL\nLicao critica -> Earned RULE"]
+    U["Demanda"] --> IN["1. Intake / Clarification Gate\n(máx. 1 rodada, 5 perguntas)"]
+    IN --> TR{"2. Triagem booleana"}
+    TR -- "fast-track" --> CMP
+    TR -- "standard" --> KR["3. knowledge-researcher\nresearch_notes.md (KB-NNN)"]
+    KR --> CMP["4. orchestrator-architect\nSPEC.md + plan.json\nspec_cli.py sync"]
+    CMP --> VAL["validate_plan.py + sync --check"]
+    VAL --> GC{"governance-critic\n(standard)"}
+    GC -- "REJECTED (≤ 2 ciclos)" --> CMP
+    GC -- "APPROVED" --> LOCK["Spec Lock (approve)"]
+    VAL -- "fast-track" --> LOCK
+    LOCK --> LOOP["Loop de fases P1..PN"]
+    LOOP --> SC["PHASE_TEST_SCAFFOLD\n(cenários accepted → tests/specs/<ID>/phase_pN/ + SHA-256)"]
+    SC --> EX["PHASE_EXECUTING\n(verification_cmd = 0)"]
+    EX --> PV["PHASE_VALIDATING\nhash + base_checks + pytest + regressão"]
+    PV -- "falha ≤ retries" --> EX
+    PV -- "falha > retries" --> CB["Circuit Breaker localizado"]
+    PV --> PG{"PHASE_GATE\ncritic? gate_mode?"}
+    PG -- "human_checkpoint" --> HU["WAITING_HUMAN_APPROVAL"]
+    PG -- "auto" --> NX["Próxima fase"]
+    HU --> NX
+    NX --> FIN["FINAL_INTEGRITY_CHECK determinístico\n(LLM só em exceção)"]
 ```
 
 ---
 
-## 2. Estrutura de Diretórios (Harness Antigravity)
+## 2. Squad (7 agentes)
+
+| Agente | Tier | Responsabilidade | Escreve em |
+| :--- | :---: | :--- | :--- |
+| `orchestrator-architect` | `pro` | Intake, triagem, compilação `SPEC.md` + `plan.json`, cenários sugeridos, SSOT | `specs/` (exceto `reviews/`, `research_notes.md`) |
+| `knowledge-researcher` | `flash` | Base interna FTS5 (`KB-NNN`), literatura, premissas, linhagem | `knowledge/`, `research_notes.md` |
+| `governance-critic` | `pro` | Red Team, veto, testes de cenários `accepted`, auditoria metodológica/ODCS/LGPD | `tests/specs/*/phase_*/`, `specs/active/*/reviews/` |
+| `data-engineer` | `flash` | Ingestão, ODCS v3, Medallion, dados mestres | `src/data_products/engineering/`, `contracts/`, `tests/unit/` |
+| `data-scientist` | `pro` | EDA, features sem leakage, modelagem, OOT/calibração | `notebooks/`, `src/data_products/science/`, `outputs/`, `tests/unit/` |
+| `analytics-bi-engineer` | `flash` | Star Schema, `.pbip`/TMDL/PBIR, DAX/VertiPaq, reconciliação de KPIs | `src/data_products/analytics/`, `tests/unit/` |
+| `mlops-engineer` | `flash` | Serving, registry, CI/CD, drift, runtime MCP | `src/data_products/mlops/`, `ops/`, `.github/workflows/`, `tests/unit/` |
+
+Os escopos são declarados no frontmatter de cada agente e em `.agents/config.json → agents.write_scopes`. O
+`security_gate.py` aplica esses escopos quando a identidade do agente é informada (`ANALYTICS_AGENT_ROLE` ou `agentName`
+no payload). A garantia de que um executor não altera testes vem da trava SHA-256 em `PHASE_VALIDATING`, que vale sempre.
+
+---
+
+## 3. Estrutura de Diretórios
 
 ```text
 AnalyticsAgent/
-├── AGENTS.md                               # Regras raiz P0 (enxuto, sempre carregado, < 24KB)
-├── README.md                               # Documentação geral da arquitetura
-├── .agents/                                # Diretório nativo descoberto pelo Antigravity
-│   ├── hooks.json                          # Hooks determinísticos (SessionStart, PreToolUse, PostToolUse, Stop)
-│   ├── hooks/                              # Scripts Python stdlib dos hooks
-│   │   ├── session_bootstrap.py            # Injeta contexto de SPECs ativas e candidatos a SKILL
-│   │   ├── security_finops_gate.py         # Bloqueia comandos destrutivos, leaks de segredos e SELECT * sem limite
-│   │   ├── telemetry_logger.py             # Grava eventos operacionais em ops/telemetry/events.jsonl
-│   │   └── stop_gate.py                    # Registra encerramento de turno
-│   ├── rules/                              # Catálogo modular de RULES (P0 Mandatory / P1 Important)
-│   │   ├── 00-governance-and-security.md
-│   │   ├── 01-plan-review-critique-loop.md
-│   │   ├── 02-finops-and-cost-tiering.md
-│   │   ├── 03-statistical-and-data-rigor.md
-│   │   ├── 04-skill-and-rule-evolution.md
-│   │   └── 05-mcp-auth-and-tls-runtime.md  # Earned Rule: MCPs, az/aws login, TLS corporativo, Python 3.11/3.12
-│   ├── plugins/                            # Plugins nativos descobertos automaticamente
-│   │   └── multicloud-mcp-connectors/
-│   │       ├── plugin.json                 # Manifesto do plugin de conectividade
-│   │       └── mcp_config.json             # fabric-mcp-server (npx) + aws-mcp (uvx) + powerbi-modeling-mcp (npx), zero segredos
-│   ├── agents.json                         # Manifesto de descoberta Antigravity para os 5 diretórios de agentes
-│   ├── agents/                             # Rede cooperativa de 22 agentes agrupados por domínio (hierarquia máx. 2 níveis)
-│   │   ├── core/                           # orchestrator, planner-architect, plan-reviewer-critic, governance-auditor, literature-researcher, skill-curator
-│   │   ├── data-science/                   # data-scientist-statistician (Manager) + ds-eda-diagnostics, ds-statistical-modeling, ds-feature-engineer, ds-ml-validation-calibration
-│   │   ├── data-engineering/               # data-engineer (Manager) + de-ingestion-contracts, de-medallion-spark-sql, de-finops-performance
-│   │   ├── analytics-bi/                   # analytics-bi-specialist (Manager) + bi-semantic-tmdl-modeler, bi-dax-performance-auditor, bi-kpi-reconciliation
-│   │   └── backend-mlops/                  # backend-mlops-specialist (Manager) + mlops-serving-api-builder, mlops-registry-drift-monitor
-│   ├── skills/                             # SKILLs com divulgação progressiva (Progressive Disclosure)
-│   │   ├── spec-lifecycle/                 # CLI spec_cli.py (create/validate/transition/archive)
-│   │   ├── skill-extractor/                # CLI scaffold_skill.py (extrai tarefas repetitivas)
-│   │   ├── rule-promoter/                  # Promove Earned Rules e poda regras obsoletas
-│   │   ├── ops-telemetry-auditor/          # CLI audit_metrics.py (KPIs de governança e erros)
-│   │   ├── literature-premise-validator/   # Protocolo de busca e matriz de premissas
-│   │   ├── fabric-onelake-ops/             # Padrões Fabric + MCP + runbook REST/SQL Endpoint (Python 3.12)
-│   │   ├── aws-data-ops/                   # Padrões AWS S3/Iceberg/Glue/Athena + aws-mcp
-│   │   ├── mlops-serving-ops/              # Padrões MLOps, Serving, Model Registry & Drift
-│   │   ├── multicloud-mcp-runtime/         # CLI verify_mcp_env.py: diagnóstico read-only de MCP/Auth/TLS/Python
-│   │   ├── powerbi-pbip-semantic-ops/      # CLI pbip_precheck.py: padrão .pbip/TMDL/PBIR, Power BI Desktop MCP e pré-check BPA/VertiPaq/DAX
-│   │   ├── internal-knowledge-base/        # CLI knowledge_cli.py: índice SQLite FTS5 (BM25) sobre knowledge/
-│   │   ├── adversarial-redteam-checklist/  # Protocolo Red Team (Carbon) para auditoria de planos
-│   │   ├── finops-cost-estimator/          # CLI estimate_finops.py: estimativa Athena/Egress/Fabric CUs/Gemini 4
-│   │   ├── statistical-diagnostics-runner/ # CLI run_diagnostics.py: testes estatísticos, PSI e Brier Score
-│   │   ├── odcs-contract-validator/        # CLI validate_odcs.py: validação de contratos ODCS v3 e PII
-│   │   ├── ml-leakage-and-oot-guard/       # CLI check_leakage.py: detector estático de data leakage e OOT
-│   │   ├── tmdl-bulk-refactor/             # Refatoração em lote TMDL + pbip_precheck (Hydrogen)
-│   │   ├── medallion-pipeline-scaffolder/  # CLI scaffold_pipeline.py: gera pipeline + contrato ODCS + pytest
-│   │   ├── pdf-to-kb-distiller/            # Destilação rápida PDF (knowledge/inbox/) -> KB-NNN + FTS5
-│   │   └── project-warmup/                 # Warmup leve de workspaces externos no Modo Plugin Global (zero cópia de .agents/)
-│   └── workflows/                          # Orquestração executável via `run_workflow`
-│       ├── data_task_orchestrator.py       # Pipeline Python completo com circuit breaker e tiering
-│       └── workflow.json                   # Schema de argumentos validados
-├── knowledge/                              # Base de Conhecimento Interna (PDFs + Notas Destiladas + FTS5)
-│   ├── AGENTS.md                           # Precedência de conhecimento interno e citação obrigatória KB-NNN
-│   ├── catalog.json                        # Catálogo versionado de fontes e notas
-│   ├── inbox/                              # Entrada de novos PDFs para fichamento e indexação
-│   ├── templates/knowledge-note.template.md
-│   └── <dominios>/                         # data-science/, statistics/, data-engineering/, analytics-bi/, mlops-backend/
-├── specs/                                  # Spec-Driven Development para Dados
-│   ├── AGENTS.md                           # Regras locais de escopo para SPECs
-│   ├── templates/                          # Templates padronizados (Engenharia, Ciência, Analytics, MLOps, Runtime)
-│   ├── internal/                           # SPECs operacionais base (SPEC-000: MCPs Fabric/AWS; SPEC-000B: PBIP/TMDL + Power BI MCP)
-│   ├── active/                             # SPECs em execução (contém SPEC-001 de exemplo)
-│   └── archive/                            # SPECs concluídas (base para extração de SKILLs)
-├── clouds/                                 # Regras hierárquicas por nuvem
-│   ├── azure-fabric/AGENTS.md              # OneLake, Shortcuts S3 com Cache, V-Order, CUs, Entra ID, Purview
-│   └── aws/AGENTS.md                       # S3 Lifecycle, Iceberg/Delta, Glue, Athena, IAM Least Privilege
-├── ops/                                    # Governança determinística, telemetria e padrões
-│   ├── governance/policy.json              # Denylists, padrões de segredos, PII, TLS e MCP
-│   ├── telemetry/                          # events.jsonl e relatórios audit_report.json
-│   └── patterns/repetitive_tasks_registry.json
-├── contracts/                              # Open Data Contract Standard (ODCS v3.x)
-│   └── templates/data-contract.odcs.yaml
-├── data/                                   # Cookiecutter Data Science v2 (ephemeral, git-ignored)
-│   ├── raw/ | interim/ | processed/ | external/
-├── notebooks/                              # Apenas EDA exploratória (código produtivo vai para src/)
-├── src/                                    # Padrão Python src-layout instalável via pyproject.toml + uv
-│   ├── AGENTS.md
-│   └── data_products/
-│       ├── common/                         # RuntimeConfig segura (env + CA bundle, zero bypass TLS)
-│       ├── harness/                        # CLI Dual-Mode analytics-agent-warmup (Plugin Global + init-workspace)
-│       ├── engineering/                    # Pipelines Medallion Fabric & AWS
-│       ├── science/                        # Estatística, diagnósticos & modelos OOT
-│       ├── analytics/                      # Reconciliação Gold/Silver & projetos PBIP/TMDL/PBIR (pbip/)
-│       └── mlops/                          # APIs de inferência, Model Registry & drift
-├── scripts/                                # Atalho local scripts/warmup.py para instalação/pull do Plugin Global
-├── tests/                                  # Suíte pytest (integridade do harness + Modo Dual + contratos + produtos)
-├── .github/                                # CI GitHub Actions (ruff, pytest, SPEC, PBIP, KB) + templates PR/Issue
-├── pyproject.toml                          # Manifest PEP 621 (hatchling, uv, ruff, pytest, Python 3.11–3.12)
-├── .python-version                         # Fixa Python 3.12 (compatível com RULE-05)
-├── .env.example                            # Variáveis não-sensíveis de referência (zero segredos)
-├── LICENSE                                 # Licença MIT (pronto para GitHub Template Repository)
-├── CONTRIBUTING.md                         # Guia de contribuição e sanitização
-└── SECURITY.md                             # Política de segurança e divulgação responsável
+├── AGENTS.md                         # Regras raiz P0 (AGENTS.md + rules consolidados < 24 KB)
+├── CHANGELOG.md                      # Histórico de versões (v1 → v2.2)
+├── docs/migration/                   # Análise de pressupostos e ajustes da migração
+├── .agents/
+│   ├── config.json                   # Configuração central v2.2 (agnóstica de organização)
+│   ├── lib/org_overlay.py            # Aplica padrões organizacionais opcionais sobre os do projeto
+│   ├── org.example/                  # Exemplo de overlay organizacional (não carregado)
+│   ├── agents.json + agents/         # 7 agentes (pasta plana)
+│   ├── methodologies/                # dama-dmbok (padrão), crisp-dm, README (contrato de extensão)
+│   ├── rules/                        # 00-core-governance · 01-statistical-and-data-rigor · 02-mcp-auth-and-tls-runtime
+│   ├── skills/                       # Skills sob demanda (inclui lgpd-privacy-compliance, bdd-test-scaffolding…)
+│   ├── hooks.json + hooks/           # security_gate.py, telemetry_logger.py, session_bootstrap.py, stop_gate.py
+│   ├── workflows/                    # data_task_orchestrator.py (FSM), spec_cli.py (SSOT), validate_plan.py,
+│   │                                 # phased_workflow.py (run_workflow), workflow.json
+│   └── plugins/multicloud-mcp-connectors/
+├── specs/
+│   ├── schemas/plan.schema.json      # Contrato unificado phases[] v2.2
+│   ├── active/<SPEC-ID>/             # SPEC.md, plan.json, state.json, research_notes.md, reviews/
+│   ├── internal/                     # SPECs históricas de referência das Earned Rules
+│   └── templates/ · archive/
+├── notebooks/<SPEC-ID>/              # Entregáveis .ipynb (padrão DS/Analytics)
+├── outputs/<SPEC-ID>/                # Contratos <Pn>_metrics.json
+├── src/data_products/                # engineering · science · analytics · mlops · common · harness
+├── contracts/                        # ODCS v3.x
+├── knowledge/                        # Base interna (PDFs destilados + índice FTS5)
+├── ops/                              # policy.json, telemetria, check_repo_hygiene.py, curate_lessons.py
+└── tests/                            # Suíte pytest + tests/specs/<SPEC-ID>/phase_<pid>/ (cenários accepted) + evals/golden_specs/
 ```
 
 ---
 
-## 3. Rede de Agentes e Otimização de Custos (Roteamento Gemini 4 + API Tiering)
+## 4. Quick Start
 
-| Agente | Papel | Modelo Gemini 4 (Antigravity / `/swarm`) | Tier API (`run_workflow`) | Modo | Poder / Limite Principal |
-| :--- | :--- | :--- | :---: | :---: | :--- |
-| `governance-auditor` | Segurança, Métricas & VETO | **Carbon** *(fallback: Neon XH / Argon)* | `pro` | `plan` | **VETO absoluto** contra violações de `RULES`/`policy.json` |
-| `plan-reviewer-critic` | Revisão & Red Team | **Carbon** *(fallback: Neon XH / Argon)* | `pro` | `plan` | Classifica falhas (`BLOCKER`/`MAJOR`/`MINOR`) |
-| `orchestrator` | Coordenação Hub-and-Spoke | **Neon (High)** *(fallback: Argon)* | `pro` | `default` | Gerencia ciclo da SPEC e circuit breaker (<= 3 ciclos) |
-| `planner-architect` | Arquitetura & Plano DAG | **Neon (High)** *(escala p/ Carbon)* | `pro` | `plan` | Desenha solução multi-cloud e estimativa FinOps |
-| `data-scientist-statistician` | Estatística & ML | **Neon (High)** *(escala p/ Carbon)* | `pro` | `default` | Diagnósticos obrigatórios antes de modelar; zero leakage |
-| `backend-mlops-specialist` | Backend IA & MLOps | **Neon (Medium)** *(worker: Hydrogen)* | `flash` | `default` | APIs de inferência, Model Registry, CI/CD/CT, drift e rollback |
-| `data-engineer` | Pipelines Fabric + AWS | **Hydrogen** *(escala p/ Neon Medium)* | `flash` | `default` | Só executa após `APPROVED`; foca em idempotência e FinOps |
-| `analytics-bi-specialist` | Métricas & Direct Lake | **Hydrogen** *(escala p/ Neon Medium)* | `flash` | `default` | `.pbip`/TMDL/PBIR, Power BI MCP, pré-check BPA/VertiPaq |
-| `literature-researcher` | Pesquisa `knowledge/` + Web | **Hydrogen** *(escala p/ Neon Low)* | `flash` | `plan` | Consulta `knowledge/` primeiro e define testes diagnósticos |
-| `skill-curator` | Evolução de SKILLs/RULES | **Hydrogen** | `flash` | `default` | Extrai tarefas repetitivas (>= 2x), destila PDFs e poda regras |
-
-### Hierarquia de 2 Níveis (Domain Managers → 12 Sub-Operadores Especializados)
-Para máxima precisão com controle de custo (*Lazy Delegation* e profundidade máxima = 2 níveis; sub-operadores têm `can_spawn_subagents: false` e zero comunicação peer-to-peer):
-
-| Domain Manager (Nível 1) | Sub-Operadores Leaf (Nível 2) | Modelo Gemini 4 | Especialidade Granular |
-| :--- | :--- | :--- | :--- |
-| **`data-scientist-statistician`** | `ds-eda-diagnostics` | **Hydrogen** | Profiling determinístico, nulos, outliers, colinearidade e PSI |
-| | `ds-statistical-modeling` | **Neon (High)** / **Carbon** | Modelagem estatística/econométrica e análise de `summary()` (IC, VIF, resíduos, FDR, causalidade) |
-| | `ds-feature-engineer` | **Neon (Medium)** | Features temporais sem *data leakage* e pipelines encapsulados |
-| | `ds-ml-validation-calibration` | **Neon (High)** | Baseline vs. candidatos, validação OOT, PR-AUC/Lift e calibração (Brier/ECE) |
-| **`data-engineer`** | `de-ingestion-contracts` | **Hydrogen** | Descoberta MCP, ingestão incremental, mascaramento PII e contratos ODCS v3 |
-| | `de-medallion-spark-sql` | **Hydrogen** / **Neon Medium** | Transformações Bronze→Silver→Gold idempotentes (`MERGE`, V-Order, Iceberg) |
-| | `de-finops-performance` | **Neon (Medium)** | Particionamento, *small files*, S3 Shortcut Cache, `EXPLAIN` e Fabric CUs |
-| **`analytics-bi-specialist`** | `bi-semantic-tmdl-modeler` | **Hydrogen** | Star Schema em `.pbip`/TMDL/PBIR e `powerbi-modeling-mcp` |
-| | `bi-dax-performance-auditor` | **Neon (Medium)** | Otimização DAX, `pbip_precheck.py`, BPA, VertiPaq, DAX Studio e Direct Lake |
-| | `bi-kpi-reconciliation` | **Hydrogen** | Definição canônica de KPIs e reconciliação numérica Gold vs. Silver |
-| **`backend-mlops-specialist`** | `mlops-serving-api-builder` | **Neon (Medium)** / **Hydrogen** | APIs FastAPI/Pydantic, Batch `PREDICT`/SageMaker, `/health` & `/ready` |
-| | `mlops-registry-drift-monitor` | **Hydrogen** | Model Registry pinning, monitores de drift PSI/KS, SLO e rollout Shadow/Canary/Rollback |
-
-> **Escalando para N Agentes:** Para adicionar um novo especialista (ex.: `fabric-capacity-tuner`, `causal-inference-specialist`, `data-secops-engineer`), crie `.agents/agents/<novo-agente>.md`, registre seu `modelTiering` em `ops/governance/policy.json` e inclua-o no `enum` de executores do `.agents/workflows/data_task_orchestrator.py`.
-
----
-
-## 4. Como Operar no Antigravity (Modo Dual — Quick Start)
-
-### Modo A — Instância Crua do Antigravity (Plugin Global + Pull/Warmup em 1 Comando, Zero Cópia!)
-Para usar toda a rede de **22 agentes, 20 skills, regras P0, hooks e 3 MCPs** em **qualquer projeto** sem copiar `.agents/` para dentro de cada repositório:
-
-```powershell
-# 1) Pull + montagem do Plugin Global em ~/.gemini/config/plugins/analytics-agent/ + warmup read-only
+### Modo A — Plugin Global (sem copiar `.agents/` para cada projeto)
+```bash
 uvx --python 3.12 --from git+https://github.com/Angelicogfa/AnalyticsAgent analytics-agent-warmup install
-
-# (Ou a partir de um clone local deste repositório:)
-uv run scripts/warmup.py install
-
-# 2) Opcional: preparar apenas as pastas de trabalho num projeto externo (SEM copiar .agents/)
 uvx --python 3.12 --from git+https://github.com/Angelicogfa/AnalyticsAgent analytics-agent-warmup init-workspace --workspace .
-
-# 3) Checar status do plugin instalado
 uvx --python 3.12 --from git+https://github.com/Angelicogfa/AnalyticsAgent analytics-agent-warmup status
 ```
+O plugin empacota agentes, skills, hooks, `config.json`, metodologias, schema e workflows. Os hooks usam a política do
+projeto (`ops/governance/policy.json`) quando ela existe e, se não existir, a política empacotada.
 
-> **Atualização contínua:** rode o comando `install` novamente para fazer `git pull` e atualizar o plugin global em todas as suas sessões do Antigravity. Os hooks respeitam automaticamente `ops/governance/policy.json` local do projeto (se existir) com fallback para a política empacotada no plugin (`PLUGIN_ROOT`), e gravam telemetria em `PLUGIN_DATA` sem poluir projetos externos.
-
-### Modo B — Repositório Template (MIT) para Novo Produto de Dados
-Clique em **Use this template** no GitHub para iniciar um repositório completo com `src/data_products/`, `contracts/`, `specs/`, `knowledge/`, `tests/` e CI verde.
-
-### 1. Criar uma nova SPEC a partir de um template
-```powershell
-uv run .agents/skills/spec-lifecycle/scripts/spec_cli.py create --type science --slug previsao-demanda-skus --clouds aws,azure-fabric
+### Modo B — Repositório template
+```bash
+uv sync --group dev --python 3.12
+uv run pytest
+uv run python ops/check_repo_hygiene.py
 ```
 
-### 2. Rodar o ciclo governado (Literatura → Plano → Revisão → Crítica → Auditoria)
-Peça ao Antigravity para executar o workflow sobre a SPEC (por padrão com `execute: false` para aprovação humana antes da execução):
-> *"Execute o workflow `.agents/workflows/data_task_orchestrator.py` para a SPEC `specs/active/SPEC-001-exemplo-cross-cloud-churn.md` com `execute=false`."*
+### Ciclo de uma demanda
+```bash
+O=.agents/workflows/data_task_orchestrator.py
+python $O init --spec-id SPEC-2026-002 --title "Previsão de demanda por SKU"   # SPEC.md + plan.json + state.json
+# orchestrator-architect preenche plan.json/SPEC.md e sincroniza:
+python .agents/workflows/spec_cli.py sync --spec-id SPEC-2026-002
+python .agents/workflows/validate_plan.py specs/active/SPEC-2026-002/plan.json
+python $O accept-scenarios --spec-id SPEC-2026-002 --ids TS-P1-01               # opcional
+python $O submit  --spec-id SPEC-2026-002                                       # DRAFT -> IN_REVIEW
+python $O review  --spec-id SPEC-2026-002 --verdict APPROVED \
+                  --report specs/active/SPEC-2026-002/reviews/plan_review.md    # governance-critic (parecer obrigatório)
+python $O approve --spec-id SPEC-2026-002                                       # Spec Lock (ato humano)
+python $O next    --spec-id SPEC-2026-002                                       # repita; em stepped, `approve` a cada fase
+python $O status  --spec-id SPEC-2026-002
+```
+No Antigravity, o roteiro com agentes é
+`run_workflow(ScriptPath=".agents/workflows/phased_workflow.py", Args={"spec_id": "SPEC-2026-002", "execute": false})`.
+Com `execute=false`, ele para no Spec Lock, que depende de aprovação humana; `execute=true` é a autorização humana
+explícita para o lock daquela execução.
 
-Após revisar e aprovar o plano, reexecute com `execute=true`.
+Regras de transição que a FSM aplica deterministicamente:
+- **Spec Lock:** `validate_plan.py` e `sync --check` verdes, Intake sem placeholders, `research_notes.md` (em `standard`),
+  Seção 8 preenchida (com LGPD) e veredito do `governance-critic` emitido **sobre o plano atual** (fingerprint).
+- **Atos humanos:** `approve`, `revise [--reopen P2]`, `abort` e `submit --human-override` pedem confirmação no `security_gate.py`.
+- **Status:** exclusivo da FSM; `sync --from-spec` rejeita mudança de status e divergência `state.json` × `plan.json` bloqueia a execução.
+- **Auditoria final rejeitada:** `revise --reopen <fases>` reabre as fases e um novo Spec Lock retoma a execução.
 
-### 3. Metrificar operações e auditar governança
-```powershell
-uv run .agents/skills/ops-telemetry-auditor/scripts/audit_metrics.py --output ops/telemetry/audit_report.json
+Um exemplo completo está em [`specs/active/SPEC-2026-001/`](./specs/active/SPEC-2026-001/). As SPECs de referência
+para regressão ficam em [`tests/evals/golden_specs/`](./tests/evals/golden_specs/).
+
+---
+
+## 5. Chaves de Configuração
+
+Precedência: **frontmatter da SPEC** → **override por fase em `plan.json`** → **overlay organizacional (opcional)** →
+**`.agents/config.json`** → fallback interno (`dama-dmbok`, `stepped`, `standard`, `notebook`, `lgpd: false`). Itens
+`enforce` do overlay e o piso de segurança do projeto não podem ser contrariados pela SPEC. Se algum gatilho de `standard`
+estiver ativo, `validate_plan.py` **rejeita** `fast-track` (erro R5); só `init --lgpd` ajusta `ceremony` automaticamente.
+
+| Quero… | Como |
+| :--- | :--- |
+| Trocar a metodologia | `methodology: crisp-dm` no frontmatter (ou `methodology.active` no `config.json`). Para criar um perfil novo, veja `.agents/methodologies/README.md` |
+| Pausar para aprovação humana a cada fase | `execution_mode: stepped` (padrão): o gate efetivo de toda fase é `human_checkpoint` |
+| Rodar sem pausas entre fases | `execution_mode: auto` + `gate_mode: auto` nas fases. Produção, `git push`, operações destrutivas e o orçamento de tool calls (`budget.json`, zerado a cada Spec Lock) continuam exigindo HITL |
+| Ativar LGPD | `lgpd: true` (exige `standard`, Seção 8 preenchida, `--check-pii`; no `auto`, `scan_pii_outputs.py`/`human_checkpoint` nas fases com dados pessoais) |
+| Entregar em Python | `deliverable_format: python` (SPEC) ou `deliverable_format` por fase/tarefa |
+| Promover todas as sugestões no `auto` | `testing.auto_mode_suggestion_policy: "promote_all"` |
+
+---
+
+### Padrões organizacionais (agnóstico por padrão)
+Políticas e processos do projeto não pressupõem nenhuma organização. Quando houver padrões organizacionais, declare-os
+em um overlay e eles serão aplicados por cima dos do projeto:
+
+```bash
+export ANALYTICS_ORG_DIR=/caminho/overlay-da-organizacao      # ou .agents/org/ no workspace
+analytics-agent-warmup install --org-dir /caminho/overlay-da-organizacao   # Plugin Global
 ```
 
-### 4. Extrair uma tarefa repetitiva em uma nova SKILL
-```powershell
-uv run .agents/skills/skill-extractor/scripts/scaffold_skill.py --name validar-contrato-delta --description "Valida schema, partições, taxa de nulos e ausência de PII em tabelas Delta/Iceberg antes de promover para Gold." --with-script --pattern-id PAT-001
-```
+| Arquivo do overlay | Aplicação |
+| :--- | :--- |
+| `config.json` | Mesclado sobre `.agents/config.json`; bloco `enforce` (LGPD obrigatório, metodologia, revisão crítica em todas as fases, checks obrigatórios) validado por `validate_plan.py` |
+| `policy.json` | Mesclado sobre `ops/governance/policy.json` (somente aditivo para listas de bloqueio) |
+| `rules/*.md` | Consolidadas após as regras do projeto (orçamento de 24 KB) |
+
+O overlay **endurece, mas nunca afrouxa** o piso de segurança do projeto (allowlists só podem ser restringidas) (HITL do `auto`, trava de testes, Clarification
+Gate, veto de PII, regras `deny`). Exemplo completo: [`.agents/org.example/`](./.agents/org.example/).
+
+---
+
+## 6. Entregáveis DS/Analytics: `.ipynb` (padrão) vs. `.py`
+
+| | `notebook` (padrão) | `python` (escolha explícita) |
+| :--- | :--- | :--- |
+| Local | `notebooks/<SPEC-ID>/<Pn>_<slug>.ipynb` | `src/data_products/<area>/<slug>.py` |
+| Estrutura | Contexto + `KB-NNN`, Diagnóstico, Modelagem/Análise, Validação/Gráficos, Conclusões | Funções puras tipadas, entrypoint determinístico, docstrings `KB-NNN` |
+| Verificação | `verify_notebook.py --fresh-kernel --timeout 300` (`ANALYTICS_TEST_MODE=1`) + `check_leakage.py` | `pytest` + `check_leakage.py` |
+| Métricas | `outputs/<SPEC-ID>/<Pn>_metrics.json` (obrigatório) | `outputs/<SPEC-ID>/<Pn>_metrics.json` (quando aplicável) |
+
+`check_leakage.py` lê notebooks com `json` (stdlib). Antes do `ast.parse()`, ele ignora células `%%sql`/`%%bash`/… e
+substitui `%magic`/`!shell` por comentários. A contagem de linhas é preservada, então cada achado vem com
+`cell_index`/`cell_line`.
+
+---
+
+## 7. Validação Determinística
+
+| Ferramenta | Função |
+| :--- | :--- |
+| `validate_plan.py` | Schema, Kahn, conflito de `artifacts_out`, domínios dinâmicos, triagem, cenários, `.ipynb`/`.py`, `auto` + LGPD, allowlist de comandos |
+| `spec_cli.py sync --check` | Zero divergência `SPEC.md` ⇄ `plan.json` (pré-requisito do Spec Lock) |
+| `security_gate.py` | Segredos, destrutivos, TLS, MCP, fronteiras do `auto`, escopos de escrita |
+| `verify_notebook.py` / `check_leakage.py` | Notebooks em kernel limpo / leakage em `.py` e `.ipynb` |
+| `validate_odcs.py [--check-pii]` / `scan_pii_outputs.py` | Contratos ODCS / PII em saídas (LGPD) |
+| `ops/check_repo_hygiene.py` | Zero referências órfãs, 7 agentes, orçamento de contexto |
+| `ops/curate_lessons.py` | Propostas de SKILL/RULE por recorrência (≥ 3), aplicadas só via PR |
+
+---
+
+## 8. Compatibilidade de Sistema Operacional
+
+| Componente | Linux | macOS | Windows |
+| :--- | :---: | :---: | :---: |
+| Hooks e workflows (stdlib, Python 3.11/3.12) | ✅ | ✅ | ✅ |
+| FSM / `spec_cli.py` / `validate_plan.py` | ✅ | ✅ | ✅ (comandos com `shell=False`; use `python`/`uv run`) |
+| `verify_notebook.py` (`nbclient` + `ipykernel`) | ✅ | ✅ | ✅ (kernel `python3` registrado no venv) |
+| MCPs Fabric/AWS/Power BI | ✅ | ✅ | ✅ (Power BI Desktop MCP somente no Windows) |
+
+Python **3.11 ou 3.12** (RULE-02: o Python 3.13+ quebra o TLS atrás de proxy corporativo).
+
+---
+
+## 9. Licença e Contribuição
+MIT ([`LICENSE`](./LICENSE)). Veja [`CONTRIBUTING.md`](./CONTRIBUTING.md) e [`SECURITY.md`](./SECURITY.md).

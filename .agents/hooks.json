@@ -9,7 +9,7 @@
       }
     ]
   },
-  "security-and-finops-gate": {
+  "security-gate": {
     "enabled": true,
     "PreToolUse": [
       {
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python ./hooks/security_finops_gate.py",
+            "command": "python ./hooks/security_gate.py",
             "timeout": 10
           }
         ]

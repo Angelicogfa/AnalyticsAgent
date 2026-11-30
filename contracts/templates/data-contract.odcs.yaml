@@ -51,7 +51,7 @@ schema:
         partitioned: true
         partitionKeyPosition: 1
         classification: public
-        description: "Data de referência (chave obrigatória de partição FinOps)."
+        description: "Data de referência (chave obrigatória de partição)."
       - name: metric_value
         logicalType: number
         physicalType: decimal(18,4)
