@@ -9,14 +9,14 @@
       "name": "analytics-agent",
       "source": "./",
       "description": "Harness principal: 7 subagentes, skills, FSM faseada e hooks de segurança/telemetria.",
-      "version": "2.3.0",
+      "version": "2.3.1",
       "category": "data"
     },
     {
       "name": "analytics-agent-mcp",
       "source": "./.agents/plugins/multicloud-mcp-connectors",
       "description": "Opt-in: conectores MCP oficiais para Microsoft Fabric, AWS e Power BI (credenciais locais az/aws login, sem segredos em arquivo).",
-      "version": "2.3.0",
+      "version": "2.3.1",
       "category": "data"
     }
   ]

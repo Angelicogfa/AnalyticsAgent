@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "analytics-agent-data-products"
-version = "2.3.0"
+version = "2.3.1"
 description = "Template aberto de repositório agêntico multi-cloud (Microsoft Fabric + AWS) para produtos de dados (Engenharia, Ciência de Dados, Estatística, Analytics/PBIP e MLOps)."
 readme = "README.md"
 license = { file = "LICENSE" }
