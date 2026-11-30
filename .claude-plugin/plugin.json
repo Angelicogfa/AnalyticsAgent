@@ -1,0 +1,26 @@
+{
+  "name": "analytics-agent",
+  "displayName": "AnalyticsAgent Multi-Cloud Data Operator",
+  "version": "2.3.0",
+  "description": "Squad de 7 subagentes (Hub-and-Spoke) com escopos de escrita disjuntos, planejamento faseado SSOT (SPEC.md + plan.json), FSM determinística, metodologia pluggable (DAMA-DMBOK2/CRISP-DM), LGPD opt-in e hooks de segurança para Engenharia, Ciência de Dados e Analytics em Microsoft Fabric e AWS.",
+  "author": {
+    "name": "AnalyticsAgent Contributors"
+  },
+  "homepage": "https://github.com/Angelicogfa/AnalyticsAgent",
+  "repository": "https://github.com/Angelicogfa/AnalyticsAgent",
+  "license": "MIT",
+  "keywords": [
+    "data-products",
+    "microsoft-fabric",
+    "aws",
+    "mlops",
+    "odcs",
+    "powerbi-pbip",
+    "lgpd",
+    "spec-driven"
+  ],
+  "skills": [
+    "./.agents/skills/"
+  ],
+  "hooks": "./.agents/claude-code/hooks.json"
+}

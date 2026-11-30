@@ -71,3 +71,4 @@ Se o bootstrap da sessão listar regras da organização, leia-as antes de plane
 | Hooks | `.agents/hooks.json` + `.agents/hooks/` (`security_gate.py`, telemetria, bootstrap, stop) |
 | SPECs | `specs/active/<SPEC-ID>/`, `specs/schemas/plan.schema.json` |
 | Nuvens | `clouds/azure-fabric/AGENTS.md`, `clouds/aws/AGENTS.md` |
+| Claude Code | `.claude-plugin/` (plugin + marketplace), `agents/` (gerados por `.agents/claude-code/build_agents.py`), `.agents/claude-code/hooks.json`, skill `run-spec` |

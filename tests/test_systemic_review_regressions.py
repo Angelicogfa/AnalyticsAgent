@@ -145,6 +145,7 @@ def test_config_has_no_dead_keys() -> None:
     sources = "\n".join(p.read_text(encoding="utf-8") for p in [
         *(REPO_ROOT / ".agents" / "workflows").glob("*.py"), *(REPO_ROOT / ".agents" / "hooks").glob("*.py"),
         *(REPO_ROOT / ".agents" / "lib").glob("*.py"), *(REPO_ROOT / "ops").glob("*.py"),
+        *(REPO_ROOT / ".agents" / "claude-code").glob("*.py"),
         *(REPO_ROOT / ".agents" / "skills").rglob("*.py"),
     ])
 

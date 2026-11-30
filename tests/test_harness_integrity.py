@@ -177,7 +177,7 @@ def test_dual_mode_global_plugin_install_and_init_workspace(tmp_path: Path) -> N
     subprocess.run([sys.executable, str(warmup), "install", "--source-dir", str(REPO_ROOT), "--target-dir",
                     str(plugin_dir)], check=True, capture_output=True, text=True)
     manifest = json.loads((plugin_dir / "plugin.json").read_text(encoding="utf-8"))
-    assert manifest["name"] == "analytics-agent" and manifest["version"] == "2.2.0"
+    assert manifest["name"] == "analytics-agent" and manifest["version"] == "2.3.0"
     for rel in ("assets/logo.svg", "mcp_config.json", "hooks.json", "hooks/security_gate.py", "config.json",
                 "methodologies/dama-dmbok/methodology.json", "methodologies/crisp-dm/methodology.json",
                 "schemas/plan.schema.json", "workflows/data_task_orchestrator.py", "ops/governance/policy.json"):

@@ -1,26 +1,73 @@
 #!/usr/bin/env python3
-"""Antigravity SessionStart hook (Modo Dual: workspace template ou Plugin Global via PLUGIN_ROOT)."""
+"""SessionStart hook (Antigravity + Claude Code; workspace template ou Plugin Global via PLUGIN_ROOT/CLAUDE_PLUGIN_ROOT).
+
+No Claude Code, plugins não carregam CLAUDE.md/rules: quando o workspace não tem `AGENTS.md` (plugin instalado num
+projeto externo), as regras P0 são injetadas como `additionalContext` (teto de 10.000 caracteres do runtime), junto
+com os caminhos absolutos dos scripts determinísticos do harness instalado.
+"""
 
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 
 ORG_RULES_INJECT_MAX_BYTES = 8_000  # teto de contexto para regras do overlay injetadas no bootstrap
+CLAUDE_CONTEXT_MAX_CHARS = 9_800  # Claude Code limita additionalContext a 10.000 caracteres
 
+
+def harness_commands_note(harness: Path) -> str:
+    """Caminhos absolutos dos scripts do harness (o plugin não fica em `.agents/` do workspace)."""
+    wf = harness / "workflows"
+    return (
+        "\n\n--- HARNESS (Plugin Global) ---\n"
+        f"Raiz do harness: {harness}. Execute os scripts determinísticos a partir da raiz do workspace com:\n"
+        f'- FSM: python3 "{wf / "data_task_orchestrator.py"}" <init|submit|review|approve|next|status|...> --spec-id <ID>\n'
+        f'- SSOT: python3 "{wf / "spec_cli.py"}" sync --spec-id <ID>\n'
+        f'- Validação: python3 "{wf / "validate_plan.py"}" specs/active/<ID>/plan.json\n'
+        f"- Skills/scripts: {harness / 'skills'}/<skill>/scripts/. Regras completas: {harness / 'rules'}/*.md.\n"
+        "Onde a documentação citar `.agents/...`, use os caminhos acima. "
+        "Fluxo com subagentes no Claude Code: skill `analytics-agent:run-spec`."
+    )
+
+
+def claude_rules_context(workspace_root: Path, harness: Path) -> str:
+    """AGENTS.md do plugin injetado apenas quando o workspace não tem o seu (o CLAUDE.md do clone já o importa)."""
+    if (workspace_root / "AGENTS.md").exists():
+        return ""
+    agents_md = harness.parent / "AGENTS.md"
+    if not agents_md.exists():
+        return ""
+    return "\n\n--- REGRAS P0 (AGENTS.md do plugin) ---\n" + agents_md.read_text(encoding="utf-8").strip()
+
+
+def cap_chars(text: str, limit: int, pointer: str) -> str:
+    if len(text) <= limit:
+        return text
+    note = f"\n[...] contexto truncado no bootstrap; leia o restante em {pointer}."
+    return text[: max(0, limit - len(note))] + note
+
+
+
+def _runtime():
+    """Carrega `.agents/lib/runtime_adapter.py` (Antigravity + Claude Code)."""
+    import importlib.util
+
+    path = Path(__file__).resolve().parent.parent / "lib" / "runtime_adapter.py"
+    spec = importlib.util.spec_from_file_location("aa_runtime_adapter", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+RT = _runtime()
 
 def resolve_workspace_root(payload: dict) -> Path:
-    workspace_paths = payload.get("workspacePaths") or []
-    if workspace_paths:
-        return Path(workspace_paths[0])
-    return Path(__file__).resolve().parents[2]
+    return RT.workspace_root(payload, Path(__file__).resolve().parents[2])
 
 
 def resolve_plugin_root() -> Path | None:
-    raw = os.environ.get("PLUGIN_ROOT", "").strip()
-    return Path(raw) if raw else None
+    return RT.plugin_root()
 
 
 def _org_overlay():
@@ -148,6 +195,9 @@ def main() -> None:
         if plugin_root and not (workspace_root / "specs").exists()
         else ""
     )
+    is_claude = RT.is_claude_code(payload)
+    if is_claude:
+        mode += " · Claude Code"
     msg = (
         f"[AnalyticsAgent v2.2 — Modo {mode}] Metodologia: {methodology} | modo padrão: {exec_mode} | "
         f"LGPD: {'ativo' if lgpd else 'desativado (opt-in)'}.{org_note} "
@@ -160,19 +210,16 @@ def main() -> None:
     forbidden = config.get("intake", {}).get("forbid_silent_inference_of", [])
     if forbidden:
         msg += f" Proibido inferir em silêncio (Clarification Gate): {', '.join(forbidden)}."
+    harness = RT.harness_root(Path(__file__).resolve().parent.parent)
+    if is_claude and plugin_root:
+        msg += harness_commands_note(harness)
+        msg += claude_rules_context(workspace_root, harness)
     if org_rules_text:
         msg += "\n\n--- REGRAS DA ORGANIZAÇÃO (overlay) ---\n" + org_rules_text
+    if is_claude:
+        msg = cap_chars(msg, CLAUDE_CONTEXT_MAX_CHARS, str(harness.parent / "AGENTS.md"))
 
-    output = {
-        "injectSteps": [
-            {
-                "systemMessage": {
-                    "systemMessage": msg,
-                }
-            }
-        ]
-    }
-    sys.stdout.write(json.dumps(output, ensure_ascii=False))
+    sys.stdout.write(json.dumps(RT.session_start_output(payload, msg), ensure_ascii=False))
 
 
 if __name__ == "__main__":
