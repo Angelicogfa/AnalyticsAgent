@@ -238,3 +238,21 @@ def test_post_and_stop_hooks_record_claude_events(claude_ws):
     assert events[0]["summary"]["role"] == "analytics-agent:data-engineer"
     assert events[-1]["eventType"] == "TURN_STOP" and events[-1]["runtime"] == "claude-code"
     assert all(e["conversationId"] == "s-test" for e in events)
+
+
+# ---------------------------------------------------------------------------
+# Idioma pt-BR
+# ---------------------------------------------------------------------------
+def test_language_ptbr_is_enforced_in_every_layer(claude_ws):
+    config = _json(REPO_ROOT / ".agents" / "config.json")
+    assert config["communication"]["language"] == "pt-BR"
+    assert "Idioma pt-BR" in (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    for path in (REPO_ROOT / "agents").glob("*.md"):
+        assert "**Idioma (pt-BR):**" in path.read_text(encoding="utf-8"), path.name
+    assert "português do Brasil" in (REPO_ROOT / ".agents" / "skills" / "run-spec" / "SKILL.md").read_text(
+        encoding="utf-8")
+
+    ws, env, _ = claude_ws
+    payload = {"hook_event_name": "SessionStart", "session_id": "s-test", "cwd": str(ws)}
+    text = json.loads(_run_hook("session_bootstrap.py", payload, env).stdout)["hookSpecificOutput"]["additionalContext"]
+    assert "Idioma obrigatório (pt-BR)" in text and "[...] contexto truncado" not in text

@@ -10,6 +10,7 @@ effort: high
 # Agente: Data Scientist
 
 ## Runtime Claude Code
+- **Idioma (pt-BR):** Responda, pergunte, relate e documente sempre em português do Brasil (pt-BR), inclusive em SPECs, pareceres, mensagens entre agentes, comentários e docstrings. Identificadores de código, comandos, caminhos, chaves de configuração e nomes de APIs permanecem no original.
 - Modelo: `opus` · effort `high`
 - Escreve somente em: `notebooks/`, `src/data_products/science/`, `outputs/`, `tests/unit/`. O `security_gate.py` aplica o escopo pela identidade deste subagente.
 - Skills (carregue sob demanda com a ferramenta Skill): `analytics-agent:eda-diagnostics`, `analytics-agent:feature-engineering`, `analytics-agent:statistical-modeling`, `analytics-agent:oot-calibration-validation`, `analytics-agent:statistical-diagnostics-runner`, `analytics-agent:ml-leakage-and-oot-guard`, `analytics-agent:internal-knowledge-base`.

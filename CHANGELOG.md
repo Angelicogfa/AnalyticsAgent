@@ -20,6 +20,8 @@
   - Skill `run-spec`: equivalente ao `run_workflow(phased_workflow.py)` — a sessão principal é o hub e despacha os
     subagentes guiada pela FSM.
   - `tests/test_claude_code_plugin.py` e guia `docs/migration/v2.3-claude-code.md`.
+- **Idioma pt-BR obrigatório** (`config.json → communication`): regra P0 nº 7 no `AGENTS.md`, lembrete no
+  `SessionStart` (Antigravity e Claude Code), diretriz em todos os subagentes gerados e na skill `run-spec`.
 
 ### Alterado
 - `project-warmup` documenta os dois runtimes (no Claude Code, `init-workspace` usa o plugin instalado, sem rede).
