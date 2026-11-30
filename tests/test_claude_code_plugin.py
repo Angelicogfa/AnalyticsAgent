@@ -256,3 +256,10 @@ def test_language_ptbr_is_enforced_in_every_layer(claude_ws):
     payload = {"hook_event_name": "SessionStart", "session_id": "s-test", "cwd": str(ws)}
     text = json.loads(_run_hook("session_bootstrap.py", payload, env).stdout)["hookSpecificOutput"]["additionalContext"]
     assert "Idioma obrigatório (pt-BR)" in text and "[...] contexto truncado" not in text
+
+
+def test_data_scientist_extracts_reusable_logic_to_science_package():
+    for path in (REPO_ROOT / ".agents" / "agents" / "data-scientist.md", REPO_ROOT / "agents" / "data-scientist.md"):
+        text = path.read_text(encoding="utf-8")
+        assert "Lógica reutilizável fora do notebook" in text, path
+        assert "from data_products.science.<módulo> import" in text and "tests/unit/" in text, path

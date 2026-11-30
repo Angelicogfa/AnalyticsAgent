@@ -1,6 +1,6 @@
 {
   "name": "analytics-agent-mcp",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "description": "Conectores MCP oficiais para Microsoft Fabric, AWS e Power BI Modeling usando credenciais locais do usuário (az login / aws login), sem segredos em arquivo. Complementa o plugin analytics-agent; as chamadas passam pelo security_gate dele.",
   "author": { "name": "AnalyticsAgent Contributors" },
   "homepage": "https://github.com/Angelicogfa/AnalyticsAgent",

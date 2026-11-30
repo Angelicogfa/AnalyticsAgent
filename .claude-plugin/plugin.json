@@ -1,7 +1,7 @@
 {
   "name": "analytics-agent",
   "displayName": "AnalyticsAgent Multi-Cloud Data Operator",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "description": "Squad de 7 subagentes (Hub-and-Spoke) com escopos de escrita disjuntos, planejamento faseado SSOT (SPEC.md + plan.json), FSM determinística, metodologia pluggable (DAMA-DMBOK2/CRISP-DM), LGPD opt-in e hooks de segurança para Engenharia, Ciência de Dados e Analytics em Microsoft Fabric e AWS.",
   "author": {
     "name": "AnalyticsAgent Contributors"
